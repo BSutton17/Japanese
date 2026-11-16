@@ -68,6 +68,7 @@ function setup() {
     failToken: false,
     plan: null as AiPlan | null,
     available: { free: true, paid: true } as Record<AiPlan, boolean>,
+    tutorPractice: [] as boolean[],
     memory: EMPTY_MEMORY as TutorMemory,
     pending: [] as TalkSession[],
     learned: [] as string[],
@@ -108,8 +109,9 @@ function setup() {
     progressStore: progress.store,
     talkStore,
     availablePlans: () => talk.available,
-    analyzeConversation: async ({ plan }) => {
+    analyzeConversation: async ({ plan, tutorPractice }) => {
       talk.analysisPlans.push(plan);
+      talk.tutorPractice.push(tutorPractice ?? false);
       if (talk.failAnalysis) throw new Error("analysis failed");
       return talk.analysis;
     },
@@ -408,6 +410,29 @@ describe("talk routes", () => {
     delete process.env.GEMINI_API_KEY;
   });
 
+  it("build conversation instructions and prompts unless tutoring is asked for", async () => {
+    const { post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    const conversation = (await (await post("/talk/token", {}, Cookie)).json()) as Record<string, string>;
+    expect(conversation.mode).toBe("conversation");
+    expect(talk.tokenRequests[0]?.instructions).toMatch(/# Conversation practice/);
+    expect(conversation.greeting).toMatch(/日本語で/);
+
+    const tutor = (await (await post("/talk/token", { mode: "tutor" }, Cookie)).json()) as Record<string, string>;
+    expect(tutor.mode).toBe("tutor");
+    expect(talk.tokenRequests[1]?.instructions).toMatch(/# Tutor practice/);
+    expect(tutor.greeting).toMatch(/英語で/);
+    expect(tutor.quietPrompt).toMatch(/練習するフレーズ/);
+    expect(tutor.switchPrompt).toMatch(/チューター/);
+  });
+
+  it("reject an unknown mode", async () => {
+    const { post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    expect((await post("/talk/token", { mode: "lecture" }, Cookie)).status).toBe(400);
+    expect(talk.tokenRequests).toHaveLength(0);
+  });
+
   it("pass a resume handle and history request through", async () => {
     const { post, signIn, talk } = setup();
     const Cookie = await signIn();
@@ -472,6 +497,21 @@ describe("talk routes", () => {
       body: JSON.stringify({ ...session, turns: [{ role: "learner", text: "あ".repeat(9000) }] }),
     });
     expect(talk.saved[0]?.turns[0]?.text).toHaveLength(5000);
+  });
+
+  it("save which modes a conversation used, and reject anything else", async () => {
+    const { app, signIn, talk } = setup();
+    const Cookie = await signIn();
+    const put = (body: unknown) =>
+      app.request("/api/talk/sessions/session-12345", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Cookie },
+        body: JSON.stringify(body),
+      });
+    expect((await put({ ...session, modes: ["conversation", "tutor"] })).status).toBe(200);
+    expect(talk.saved[0]?.modes).toEqual(["conversation", "tutor"]);
+    expect((await put({ ...session, modes: ["lecture"] })).status).toBe(400);
+    expect((await put({ ...session, modes: "tutor" })).status).toBe(400);
   });
 
   it("save which plan a conversation used, and reject bad usage", async () => {
@@ -600,6 +640,18 @@ describe("tutor memory", () => {
     await post("/talk/prepare", {}, Cookie);
     expect(talk.analysisPlans).toHaveLength(0);
     expect(talk.learned).toEqual(["session-12345"]);
+  });
+
+  it("tells her note-taking when some of it was tutoring", async () => {
+    const { post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    talk.pending = [
+      { ...conversation("session-11111", 4, "paid"), modes: ["conversation", "tutor"] },
+      { ...conversation("session-22222", 4, "paid"), modes: ["conversation"] },
+      conversation("session-33333", 4, "paid"),
+    ];
+    await post("/talk/prepare", {}, Cookie);
+    expect(talk.tutorPractice).toEqual([true, false, false]);
   });
 
   it("reads a conversation only with the plan it was held on", async () => {

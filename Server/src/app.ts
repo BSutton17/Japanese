@@ -19,7 +19,7 @@ import type { AnalysisRequest } from "./talk/analysis.js";
 import type { LiveToken, LiveTokenRequest } from "./talk/live.js";
 import { mergeAnalysis, speakingLevelName, type ConversationAnalysis } from "./talk/memory.js";
 import { MONTHLY_BUDGET_USD, NO_USAGE, isPlan, usageCost, type AiPlan, type TalkUsage } from "./talk/plan.js";
-import { GREETING_PROMPT, QUIET_PROMPT, buildTutorInstructions } from "./talk/prompt.js";
+import { TALK_PROMPTS, buildTutorInstructions, type TalkMode } from "./talk/prompt.js";
 import type { TalkStore, TalkTurn } from "./talk/store.js";
 import { specialDaysOn, type DailyTopic, type TopicRequest } from "./talk/topics.js";
 import { WORDS_BY_ID, buildSession as buildVocabSession, buildSummary as buildVocabSummary } from "./vocab/session.js";
@@ -42,6 +42,16 @@ const SESSION_ID = /^[\w-]{8,64}$/;
 const MAX_HANDLE_LENGTH = 4096;
 const MAX_TURNS = 3000;
 const MAX_TURN_LENGTH = 5000;
+function isMode(value: unknown): value is TalkMode {
+  return value === "conversation" || value === "tutor";
+}
+
+function parseModes(value: unknown): TalkMode[] | undefined {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > 2 || !value.every(isMode)) return undefined;
+  return [...new Set(value)];
+}
+
 // Too little was said in a shorter conversation to learn anything from it.
 const MIN_LEARNER_TURNS_TO_LEARN = 2;
 
@@ -133,7 +143,8 @@ export function createApp({
       // A conversation is never sent to a different plan's key, so it waits until this one is back.
       if (!available[plan]) continue;
       const memory = await talkStore.getMemory();
-      const analysis = await analyzeConversation({ memory, turns: session.turns, plan });
+      const tutorPractice = session.modes?.includes("tutor") ?? false;
+      const analysis = await analyzeConversation({ memory, turns: session.turns, plan, tutorPractice });
       await talkStore.saveMemory(mergeAnalysis(memory, analysis, session.localDate));
       await talkStore.markLearned([session.id]);
     }
@@ -269,7 +280,8 @@ export function createApp({
   app.use("/talk/*", requireSession);
 
   app.post("/talk/token", async (c) => {
-    const { handle, seedHistory, today, plan: sessionPlan } = await readJson(c);
+    const { handle, seedHistory, today, plan: sessionPlan, mode = "conversation" } = await readJson(c);
+    if (!isMode(mode)) return c.json({ error: "Unknown mode." }, 400);
     if (handle !== undefined && (typeof handle !== "string" || handle.length > MAX_HANDLE_LENGTH)) {
       return c.json({ error: "Invalid handle." }, 400);
     }
@@ -297,6 +309,7 @@ export function createApp({
     ]);
     const level = describeAbility(progress.ability);
     const instructions = buildTutorInstructions({
+      mode,
       ability: progress.ability,
       levelName: level.reached,
       nextLevel: level.next,
@@ -308,7 +321,8 @@ export function createApp({
     });
     try {
       const token = await createLiveToken({ plan, instructions, handle, seedHistory: seedHistory === true });
-      return c.json({ ...token, plan, greeting: GREETING_PROMPT, quietPrompt: QUIET_PROMPT });
+      const prompts = TALK_PROMPTS[mode];
+      return c.json({ ...token, plan, mode, greeting: prompts.greeting, quietPrompt: prompts.quiet, switchPrompt: prompts.switched });
     } catch (error) {
       console.error("Couldn't create a Gemini token:", error);
       return c.json({ error: "The tutor isn't available right now." }, 503);
@@ -317,14 +331,16 @@ export function createApp({
 
   app.put("/talk/sessions/:id", async (c) => {
     const id = c.req.param("id");
-    const { localDate, startedAt, seconds, tokens, turns, plan, usage } = await readJson(c);
+    const { localDate, startedAt, seconds, tokens, turns, plan, usage, modes } = await readJson(c);
     const parsedTurns = parseTurns(turns);
     const parsedUsage = parseUsage(usage);
+    const parsedModes = parseModes(modes);
     const started = new Date(typeof startedAt === "string" ? startedAt : NaN);
     if (
       !SESSION_ID.test(id) ||
       !parsedTurns ||
       !parsedUsage ||
+      !parsedModes ||
       (plan !== undefined && !isPlan(plan)) ||
       typeof localDate !== "string" ||
       !LOCAL_DATE.test(localDate) ||
@@ -346,6 +362,7 @@ export function createApp({
       turns: parsedTurns,
       ...(plan ? { plan } : {}),
       usage: parsedUsage,
+      ...(parsedModes!.length ? { modes: parsedModes } : {}),
     });
     return c.json({ ok: true });
   });

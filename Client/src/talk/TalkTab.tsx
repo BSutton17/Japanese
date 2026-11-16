@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { api } from "../api";
+import { api, type TalkMode } from "../api";
+import { MAX_SPEED, MIN_SPEED, getSettings, saveSettings, type Settings } from "../settings";
 import { TalkEngine, type TalkState, type TalkStatus } from "./TalkEngine";
 
 const STATUS_TEXT: Record<TalkStatus, string> = {
@@ -18,6 +19,11 @@ const ACTIVE: TalkStatus[] = ["starting", "connecting", "listening", "speaking",
 function formatTime(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
+
+const MODES: { mode: TalkMode; label: string; about: string }[] = [
+  { mode: "conversation", label: "Conversation", about: "Yuki chats with you in Japanese at your level. When you make a mistake, she explains it in English and has you try again." },
+  { mode: "tutor", label: "Tutor", about: "Yuki teaches in English. She has you practice phrases out loud and answers your questions." },
+];
 
 function ReplayIcon() {
   return (
@@ -40,6 +46,17 @@ export function TalkTab() {
   const [state, setState] = useState<TalkState>();
   const engine = useRef<TalkEngine>(undefined);
   const transcriptEnd = useRef<HTMLDivElement>(null);
+  const [settings, setSettings] = useState(getSettings);
+
+  const change = (changes: Partial<Settings>) => {
+    const next = { ...settings, ...changes };
+    setSettings(next);
+    saveSettings(next);
+  };
+  const chooseMode = (mode: TalkMode) => {
+    change({ talkMode: mode });
+    engine.current?.setMode(mode);
+  };
 
   if (!engine.current) engine.current = new TalkEngine(setState);
   useEffect(() => () => void engine.current?.stop(), []);
@@ -58,6 +75,36 @@ export function TalkTab() {
 
   return (
     <section className="stack talk">
+      <div className="card talk-controls">
+        <div className="segmented" role="group" aria-label="Talk mode">
+          {MODES.map(({ mode, label }) => (
+            <button
+              key={mode}
+              className={`segment${settings.talkMode === mode ? " segment-on" : ""}`}
+              aria-pressed={settings.talkMode === mode}
+              onClick={() => chooseMode(mode)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="speed">
+          <span className="speed-label">
+            <span>Yuki's speed</span>
+            <output>{settings.speed.toFixed(2)}×</output>
+          </span>
+          <input
+            type="range"
+            min={MIN_SPEED}
+            max={MAX_SPEED}
+            step={0.05}
+            value={settings.speed}
+            aria-valuetext={`${settings.speed.toFixed(2)} times normal speed`}
+            onChange={(event) => change({ speed: Number(event.target.value) })}
+          />
+        </label>
+      </div>
+
       <div className="card talk-card">
         <p className="talk-status" aria-live="polite">{STATUS_TEXT[status]}</p>
         {active && <p className="talk-time">{formatTime(state?.seconds ?? 0)}</p>}
@@ -90,6 +137,9 @@ export function TalkTab() {
         )}
 
         {status === "idle" && (
+          <p className="fine-print">{MODES.find(({ mode }) => mode === settings.talkMode)?.about}</p>
+        )}
+        {status === "idle" && (
           <p className="fine-print">
             Everything happens by voice. Keep this app open, and wear earbuds if there's a TV or game nearby. Ask anything in English whenever you need to.
           </p>
@@ -103,7 +153,7 @@ export function TalkTab() {
 
       {turns.length > 0 && (
         <div className="card">
-          <h2 className="group-title">Conversation</h2>
+          <h2 className="group-title">Transcript</h2>
           <ul className="transcript">
             {turns.map((turn, index) => (
               <li key={index} className={`turn turn-${turn.role}`}>

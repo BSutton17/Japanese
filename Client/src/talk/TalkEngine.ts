@@ -1,4 +1,4 @@
-import { api, ApiError, localDate, type AiPlan, type TalkTurn, type TalkUsage } from "../api";
+import { api, ApiError, localDate, type AiPlan, type TalkMode, type TalkTurn, type TalkUsage } from "../api";
 import { getSettings } from "../settings";
 import { AudioPlayer, MicCapture, bytesToBase64 } from "./audio";
 import { EchoDetector, soundsLikeHer } from "./echo";
@@ -82,6 +82,8 @@ const MAX_RECORDINGS = 40;
 // The server's answer when a plan isn't set up or is over its limit, which retrying can't fix.
 const STATUS_CONFLICT = 409;
 
+const speed = () => getSettings().speed;
+
 function tokensOf(details: { modality?: string; tokenCount?: number }[] | undefined, modality: string): number {
   return (details ?? []).filter((part) => part.modality === modality).reduce((sum, part) => sum + (part.tokenCount ?? 0), 0);
 }
@@ -142,6 +144,10 @@ export class TalkEngine {
   private lineStartedAt = 0;
   /** So each line heard from the microphone only counts as suspicious once. */
   private echoCheckedLines = 0;
+  private mode: TalkMode = getSettings().talkMode;
+  private modesUsed = new Set<TalkMode>();
+  /** The next connection should tell her the learner just switched modes. */
+  private switchPending = false;
 
   constructor(private readonly onChange: (state: TalkState) => void) {}
 
@@ -176,6 +182,9 @@ export class TalkEngine {
     this.micHeldUntil = 0;
     this.lineStartedAt = 0;
     this.echoCheckedLines = 0;
+    this.mode = getSettings().talkMode;
+    this.modesUsed = new Set([this.mode]);
+    this.switchPending = false;
     this.update({
       status: "starting",
       echoDetected: false,
@@ -190,7 +199,7 @@ export class TalkEngine {
     this.context = context;
     context.onstatechange = () => this.diagnose({ audio: context.state });
     void context.resume();
-    this.player = new AudioPlayer(context);
+    this.player = new AudioPlayer(context, undefined, speed);
     this.mic = new MicCapture(context, (pcm, peak) => this.onMicChunk(pcm, peak));
 
     try {
@@ -223,8 +232,13 @@ export class TalkEngine {
     try {
       // Every connection needs its own token, including one that resumes a conversation.
       // A conversation stays on one plan, even if Settings changes while it's running.
-      const token = await api.talkToken({ handle: this.handle, seedHistory, plan: this.plan });
+      const token = await api.talkToken({ handle: this.handle, seedHistory, plan: this.plan, mode: this.mode });
       if (this.stopped) return;
+      // They switched modes while this was on its way, so it has the wrong instructions.
+      if (token.mode !== this.mode) {
+        void this.connect();
+        return;
+      }
       this.plan = token.plan;
       this.quietPrompt = token.quietPrompt;
 
@@ -286,8 +300,13 @@ export class TalkEngine {
       this.lastActivityAt = Date.now();
       this.contextTokens = 0;
       this.diagnose({ connections: this.state.diagnostics.connections + 1, plan: token.plan === "paid" ? "Paid" : "Free" });
-      if (seedHistory) this.sendHistory(session);
-      else if (!resuming) session.sendClientContent({ turns: [{ role: "user", parts: [{ text: token.greeting }] }], turnComplete: true });
+      if (seedHistory) {
+        this.sendHistory(session);
+        if (this.switchPending) session.sendClientContent({ turns: [{ role: "user", parts: [{ text: token.switchPrompt }] }], turnComplete: true });
+      } else if (!resuming) {
+        session.sendClientContent({ turns: [{ role: "user", parts: [{ text: token.greeting }] }], turnComplete: true });
+      }
+      this.switchPending = false;
       this.update({ status: this.player?.isPlaying ? "speaking" : "listening" });
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
@@ -325,6 +344,22 @@ export class TalkEngine {
     } catch {
       // The connection just dropped, and its close event starts the reconnect.
     }
+  }
+
+  /**
+   * Moves to conversation or tutoring. Partway through, she gets new instructions on a new
+   * connection that carries the conversation so far, and is told about the switch.
+   */
+  setMode(mode: TalkMode): void {
+    if (mode === this.mode) return;
+    this.mode = mode;
+    if (this.stopped) return;
+    this.modesUsed.add(mode);
+    this.switchPending = true;
+    this.handle = undefined;
+    this.player?.stop();
+    this.finishLine();
+    if (this.session) this.moveToNewConnection();
   }
 
   /** After a long silence, asks Yuki to offer something to talk about. The learner never sees the request. */
@@ -402,8 +437,9 @@ export class TalkEngine {
     this.player?.stop();
     const context = !this.stopped && this.context ? this.context : (this.replayContext ??= new AudioContext());
     void context.resume();
-    this.replayPlayer = new AudioPlayer(context, () => this.endReplay());
+    this.replayPlayer = new AudioPlayer(context, () => this.endReplay(), speed);
     for (const chunk of chunks) this.replayPlayer.play(chunk);
+    this.replayPlayer.endLine();
     this.update({ replayingId: id });
   }
 
@@ -468,6 +504,7 @@ export class TalkEngine {
     }
 
     if (content.turnComplete) {
+      this.player?.endLine();
       this.finishLine();
       if (this.state.status === "speaking") this.update({ status: "listening" });
       if (this.goAwayTimer) {
@@ -587,6 +624,7 @@ export class TalkEngine {
       turns: this.state.turns,
       plan: this.plan,
       usage: this.usage,
+      modes: [...this.modesUsed],
     };
     const serialized = JSON.stringify(snapshot);
     if (serialized === this.lastSaved) return;

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyCard, type Card } from "ts-fsrs";
 import { WORDS } from "../vocab/words.js";
 import { EMPTY_MEMORY } from "./memory.js";
-import { buildTutorInstructions, GREETING_PROMPT, QUIET_PROMPT } from "./prompt.js";
+import { buildTutorInstructions, TALK_PROMPTS } from "./prompt.js";
 
 const NOW = new Date("2026-11-04T12:00:00Z");
 const studied = (count: number) =>
@@ -24,45 +24,62 @@ describe("tutor instructions", () => {
     expect(instructions()).toMatch(/Never reply in any other language/);
   });
 
-  it("converses in Japanese at every level, keeping English for teaching, correcting, and asking", () => {
+  it("starts in conversation mode", () => {
+    expect(instructions()).toBe(instructions({ mode: "conversation" }));
+  });
+
+  it("converses in Japanese at every level in conversation mode", () => {
     for (const ability of [0, 1.5, 2.5, 3.5]) {
       const text = instructions({ ability });
+      expect(text).toMatch(/# Conversation practice/);
       expect(text).toMatch(/Reply in Japanese, and never answer real conversation with an English reply/);
+      expect(text).not.toMatch(/# Tutor practice/);
       expect(text).not.toMatch(/Speak mostly English/);
     }
   });
 
-  it("answers English questions in English, even after a sentence that started in Japanese", () => {
+  it("corrects a conversation mistake in English, asks for another try, then confirms and carries on in Japanese", () => {
     const text = instructions();
-    expect(text).toMatch(/Answer in English\. The only Japanese in your answer is what they asked for/);
-    expect(text).toMatch(/start in Japanese and finish with a question in English, answer in English/);
-    expect(text).toMatch(/Don't add a Japanese reaction before it, or a Japanese question or translation after it/);
-    expect(text).not.toMatch(/The end of what they said decides/);
+    expect(text).toMatch(/Don't carry on the conversation yet. In a few English words, say what to fix and the correct Japanese, then ask them to try saying it again/);
+    expect(text).toMatch(/When they try again, tell them in English whether they got it right/);
+    expect(text).toMatch(/confirm it in a couple of English words, then switch straight back to Japanese in that same reply/);
+    expect(text).toMatch(/Let a tiny slip go/);
   });
 
-  it("works out for itself whether they're being tutored or talking", () => {
-    const text = instructions();
-    expect(text).toMatch(/decide what they're trying to do, not just which language they used/);
-    expect(text).toMatch(/You choose by yourself\. Never ask which they want/);
+  it("answers English questions in English in both modes, even after a sentence that started in Japanese", () => {
+    for (const mode of ["conversation", "tutor"] as const) {
+      const text = instructions({ mode });
+      expect(text).toMatch(/Answer in English. The only Japanese in your answer is what they asked for/);
+      expect(text).toMatch(/start in Japanese and finish with a question in English, answer in English/);
+      expect(text).toMatch(/never reply to it as if they were saying it to you/);
+    }
+    expect(instructions()).toMatch(/Don't add a Japanese reaction before it, or a Japanese question or translation after it/);
   });
 
-  it("gives a verdict when they try something out, instead of replying to it", () => {
-    const text = instructions();
-    expect(text).toMatch(/so to say X, I should say Y/);
-    expect(text).toMatch(/never reply to it as if they were saying it to you/);
-    expect(text).toMatch(/say first and plainly whether it's right, almost right, or wrong/);
+  it("leads practice mostly in English in tutor mode", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).toMatch(/# Tutor practice/);
+    expect(text).toMatch(/Speak mostly English, like a patient private tutor, and lead the practice yourself/);
+    expect(text).toMatch(/tell them first and plainly in English whether it's right, almost right, or wrong, including how it sounded/);
+    expect(text).toMatch(/Say every Japanese word and phrase as real Japanese/);
+    expect(text).not.toMatch(/# Conversation practice/);
+    expect(text).not.toMatch(/never answer real conversation with an English reply/);
   });
 
-  it("waits through a pause, and treats the Japanese after it as their attempt", () => {
-    const text = instructions();
-    expect(text).toMatch(/stay completely silent and wait/);
-    expect(text).toMatch(/Never give the answer or judge it before they've tried/);
-    expect(text).toMatch(/is their attempt, even after a long pause/);
+  it("offers practice rather than news when tutoring goes quiet", () => {
+    const topics = [{ title: "Happy otters", summary: "Otters held hands.", source: "BBC", url: "https://example.com" }];
+    expect(instructions({ topics })).toMatch(/Happy otters/);
+    expect(instructions({ mode: "tutor", topics })).not.toMatch(/Happy otters/);
+    expect(instructions({ mode: "tutor" })).toMatch(/suggest something useful to practice next/);
   });
 
-  it("corrects first, then responds, in conversation", () => {
-    expect(instructions()).toMatch(/first saying the correct version in a few words.*Then respond to what they meant, in Japanese/);
-    expect(instructions()).toMatch(/Don't just quietly use the right form/);
+  it("waits through a pause in both modes, and treats the Japanese after it as their attempt", () => {
+    for (const mode of ["conversation", "tutor"] as const) {
+      const text = instructions({ mode });
+      expect(text).toMatch(/stay completely silent and wait/);
+      expect(text).toMatch(/Never give the answer or judge it before they've tried/);
+      expect(text).toMatch(/is their attempt, even after a long pause/);
+    }
   });
 
   it("makes her Japanese harder as the level rises", () => {
@@ -86,16 +103,21 @@ describe("tutor instructions", () => {
     expect(instructions()).toMatch(/never correct spelling or how something is written/);
   });
 
-  it("asks for the greeting and quiet-time topics in Japanese, so she doesn't slip into romaji", () => {
-    for (const prompt of [GREETING_PROMPT, QUIET_PROMPT]) {
-      expect(prompt.replace(/[^a-zA-Z]/g, "")).toBe("");
+  it("writes every hidden request in Japanese, so she doesn't slip into romaji", () => {
+    for (const prompts of Object.values(TALK_PROMPTS)) {
+      for (const prompt of Object.values(prompts)) expect(prompt.replace(/[^a-zA-Z]/g, "")).toBe("");
+      expect(prompts.quiet).toMatch(/何も言わないで/);
     }
-    expect(GREETING_PROMPT).toMatch(/挨拶/);
-    expect(QUIET_PROMPT).toMatch(/何も言わないで/);
+    expect(TALK_PROMPTS.conversation.greeting).toMatch(/日本語で/);
+    expect(TALK_PROMPTS.tutor.greeting).toMatch(/英語で/);
+    expect(TALK_PROMPTS.tutor.switched).toMatch(/英語で/);
+    expect(TALK_PROMPTS.conversation.switched).toMatch(/日本語で会話/);
   });
 
   it("ends by saying the English notes don't change how she speaks, after everything else", () => {
+    for (const mode of ["conversation", "tutor"] as const) {
     const text = buildTutorInstructions({
+      mode,
       ability: 0,
       levelName: null,
       nextLevel: "N5",
@@ -107,6 +129,7 @@ describe("tutor instructions", () => {
     expect(reminder).toBeGreaterThan(text.indexOf("Studies computer science"));
     expect(text.slice(reminder)).toMatch(/never as romanized words read aloud/);
     expect(text.slice(reminder)).not.toContain("\n# ");
+    }
   });
 
   it("lists words the learner has studied, and not others", () => {

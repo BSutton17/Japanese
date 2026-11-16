@@ -87,6 +87,7 @@ export interface TalkTurn {
 }
 
 export type AiPlan = "free" | "paid";
+export type TalkMode = "conversation" | "tutor";
 
 export interface TalkToken {
   token: string;
@@ -94,8 +95,10 @@ export interface TalkToken {
   apiVersion: string;
   config: Record<string, unknown>;
   plan: AiPlan;
+  mode: TalkMode;
   greeting: string;
   quietPrompt: string;
+  switchPrompt: string;
 }
 
 export interface TalkUsage {
@@ -113,6 +116,7 @@ export interface TalkSessionSnapshot {
   turns: TalkTurn[];
   plan?: AiPlan;
   usage: TalkUsage;
+  modes: TalkMode[];
 }
 
 export interface TalkPlanReport {
@@ -187,7 +191,7 @@ export const api = {
 
   progress: () => request<ProgressReport>(`/progress?today=${localDate()}`),
 
-  talkToken: (options: { handle?: string; seedHistory: boolean; plan?: AiPlan }) =>
+  talkToken: (options: { handle?: string; seedHistory: boolean; plan?: AiPlan; mode: TalkMode }) =>
     post<TalkToken>("/talk/token", { ...options, today: localDate() }),
   saveTalkSession: (id: string, snapshot: TalkSessionSnapshot) =>
     request<{ ok: true }>(`/talk/sessions/${id}`, { method: "PUT", body: JSON.stringify(snapshot) }),

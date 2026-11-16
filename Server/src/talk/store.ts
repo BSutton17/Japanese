@@ -1,6 +1,7 @@
 import { getDb } from "../db.js";
 import { EMPTY_MEMORY, type TutorMemory } from "./memory.js";
 import { NO_USAGE, type AiPlan, type TalkUsage } from "./plan.js";
+import type { TalkMode } from "./prompt.js";
 import type { DailyTopic } from "./topics.js";
 
 export interface TalkTurn {
@@ -19,6 +20,8 @@ export interface TalkSession {
   /** Conversations from before the plan switch don't have these. */
   plan?: AiPlan;
   usage?: TalkUsage;
+  /** Which Talk modes were used, so her notes can tell repeating after her from real speaking. */
+  modes?: TalkMode[];
 }
 
 export interface TalkStore {

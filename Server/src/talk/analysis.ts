@@ -11,6 +11,8 @@ export interface AnalysisRequest {
   memory: TutorMemory;
   turns: readonly TalkTurn[];
   plan: AiPlan;
+  /** Some of it was tutoring, where the learner often repeats phrases after her. */
+  tutorPractice?: boolean;
 }
 
 export function textClient(plan: AiPlan): GoogleGenAI {
@@ -41,7 +43,7 @@ export function parseAnalysis(text: string): ConversationAnalysis {
   return { speakingLevel, summary, facts, struggles, topics, followUps };
 }
 
-function buildPrompt({ memory, turns }: AnalysisRequest): string {
+function buildPrompt({ memory, turns, tutorPractice }: AnalysisRequest): string {
   const transcript = turns
     .slice(-MAX_TRANSCRIPT_TURNS)
     .map((turn) => `${turn.role === "learner" ? "LEARNER" : "TUTOR"}: ${turn.text}`)
@@ -57,7 +59,7 @@ function buildPrompt({ memory, turns }: AnalysisRequest): string {
 
 The transcript comes from speech recognition: it may contain mistakes, it tidies up grammar and spelling, and lines marked LEARNER can include a TV, other people nearby, or the tutor's own voice picked up from a speaker. Only record what the learner clearly said about themselves.
 
-Notes so far:
+${tutorPractice ? "Some or all of this was tutoring, where the tutor led practice and the learner often repeated phrases after her. For speakingLevel, judge only Japanese they put together themselves, and use null if there wasn't enough of it.\n\n" : ""}Notes so far:
 ${current}
 
 Write the notes in plain English, but always write any Japanese word or phrase in Japanese script, such as 運転 rather than unten, even if the transcript or earlier notes romanized it. The tutor reads these notes before speaking, and romanized Japanese makes her sound like an English speaker.

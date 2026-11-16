@@ -1,3 +1,5 @@
+import { TimeStretcher } from "./stretch";
+
 const OUTPUT_RATE = 24000;
 // A small head start, so the first chunk of a reply doesn't get clipped.
 const PLAYBACK_LEAD_SECONDS = 0.05;
@@ -13,10 +15,13 @@ export function bytesToBase64(buffer: ArrayBuffer): string {
 export class AudioPlayer {
   private nextStart = 0;
   private playing = new Set<AudioBufferSourceNode>();
+  private stretcher?: TimeStretcher;
 
   constructor(
     private readonly context: AudioContext,
     private readonly onFinished?: () => void,
+    /** How fast she talks, checked as each piece arrives so a change applies right away. */
+    private readonly speed: () => number = () => 1,
   ) {}
 
   get isPlaying(): boolean {
@@ -25,15 +30,33 @@ export class AudioPlayer {
 
   play(base64: string): void {
     const binary = atob(base64);
-    const samples = Math.floor(binary.length / 2);
-    if (samples === 0) return;
-
-    const buffer = this.context.createBuffer(1, samples, OUTPUT_RATE);
-    const channel = buffer.getChannelData(0);
-    for (let i = 0; i < samples; i++) {
+    const samples = new Float32Array(Math.floor(binary.length / 2));
+    for (let i = 0; i < samples.length; i++) {
       const value = binary.charCodeAt(i * 2) | (binary.charCodeAt(i * 2 + 1) << 8);
-      channel[i] = (value >= 0x8000 ? value - 0x10000 : value) / 0x8000;
+      samples[i] = (value >= 0x8000 ? value - 0x10000 : value) / 0x8000;
     }
+
+    const rate = this.speed();
+    if (this.stretcher && this.stretcher.rate !== rate) this.endLine();
+    if (rate === 1) {
+      this.schedule(samples);
+      return;
+    }
+    this.stretcher ??= new TimeStretcher(rate);
+    this.schedule(this.stretcher.push(samples));
+  }
+
+  /** Plays the bit held back for changing speed, once she's finished a line. */
+  endLine(): void {
+    const rest = this.stretcher?.flush();
+    this.stretcher = undefined;
+    if (rest) this.schedule(rest);
+  }
+
+  private schedule(samples: Float32Array): void {
+    if (samples.length === 0) return;
+    const buffer = this.context.createBuffer(1, samples.length, OUTPUT_RATE);
+    buffer.getChannelData(0).set(samples);
 
     const source = this.context.createBufferSource();
     source.buffer = buffer;
@@ -57,6 +80,7 @@ export class AudioPlayer {
     }
     this.playing.clear();
     this.nextStart = 0;
+    this.stretcher = undefined;
   }
 }
 
