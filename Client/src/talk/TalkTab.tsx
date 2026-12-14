@@ -20,6 +20,9 @@ function formatTime(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 }
 
+// Matches the side-by-side layout in styles.css.
+const SIDE_BY_SIDE = "(orientation: landscape) and (min-width: 560px) and (max-height: 640px)";
+
 const MODES: { mode: TalkMode; label: string; about: string }[] = [
   { mode: "conversation", label: "Conversation", about: "Yuki chats with you in Japanese at your level. When you make a mistake, she explains it in English and has you try again." },
   { mode: "tutor", label: "Tutor", about: "Yuki teaches in English. She has you practice phrases out loud and answers your questions." },
@@ -70,8 +73,22 @@ export function TalkTab() {
   const turns = state?.turns ?? [];
 
   useEffect(() => {
-    transcriptEnd.current?.scrollIntoView({ block: "nearest" });
+    const end = transcriptEnd.current;
+    const card = end?.parentElement;
+    // Side by side, the transcript scrolls inside its own card, and the page itself stays put.
+    if (card && card.scrollHeight > card.clientHeight) card.scrollTop = card.scrollHeight;
+    else end?.scrollIntoView({ block: "nearest" });
   }, [turns]);
+
+  // Unfolding a Duo mid-conversation would keep the scroll from the narrow screen, hiding End session.
+  useEffect(() => {
+    const sideBySide = window.matchMedia(SIDE_BY_SIDE);
+    const onChange = () => {
+      if (sideBySide.matches) window.scrollTo(0, 0);
+    };
+    sideBySide.addEventListener("change", onChange);
+    return () => sideBySide.removeEventListener("change", onChange);
+  }, []);
 
   return (
     <section className="stack talk">
@@ -152,7 +169,7 @@ export function TalkTab() {
       </div>
 
       {turns.length > 0 && (
-        <div className="card">
+        <div className="card transcript-card">
           <h2 className="group-title">Transcript</h2>
           <ul className="transcript">
             {turns.map((turn, index) => (

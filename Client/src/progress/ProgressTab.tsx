@@ -48,7 +48,7 @@ export function ProgressTab() {
   if (!report) return <p className="muted">Loading progress…</p>;
 
   return (
-    <section className="stack">
+    <section className="stack progress">
       <LevelCard report={report} />
       <StreakCard report={report} />
       <ActivityCard report={report} />

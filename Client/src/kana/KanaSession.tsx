@@ -30,10 +30,14 @@ export function KanaSession(props: {
     return (
       <section className="stack session">
         {progress}
-        <p className="eyebrow">New character</p>
-        <p className="prompt" lang="ja">{question.kana}</p>
-        <p className="teach-reading">{question.romaji}</p>
-        <button className="primary" onClick={quiz.markTaught}>Got it</button>
+        <div className="session-ask">
+          <p className="eyebrow">New character</p>
+          <p className="prompt" lang="ja">{question.kana}</p>
+        </div>
+        <div className="session-answer">
+          <p className="teach-reading">{question.romaji}</p>
+          <button className="primary" onClick={quiz.markTaught}>Got it</button>
+        </div>
       </section>
     );
   }
@@ -42,11 +46,14 @@ export function KanaSession(props: {
   return (
     <section className="stack session">
       {progress}
-      <p className="eyebrow">{asksReading ? "How is this read?" : "Which character is this?"}</p>
-      <p className={asksReading ? "prompt" : "prompt prompt-latin"} lang={asksReading ? "ja" : "en"}>
-        {asksReading ? question.kana : question.romaji}
-      </p>
+      <div className="session-ask">
+        <p className="eyebrow">{asksReading ? "How is this read?" : "Which character is this?"}</p>
+        <p className={asksReading ? "prompt" : "prompt prompt-latin"} lang={asksReading ? "ja" : "en"}>
+          {asksReading ? question.kana : question.romaji}
+        </p>
+      </div>
 
+      <div className="session-answer">
       <div className="options">
         {question.options.map((option) => {
           const state =
@@ -76,6 +83,7 @@ export function KanaSession(props: {
             <button className="primary" onClick={quiz.advance}>Next</button>
           </>
         )}
+      </div>
       </div>
     </section>
   );

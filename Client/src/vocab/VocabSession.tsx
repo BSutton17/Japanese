@@ -37,9 +37,12 @@ export function VocabSession(props: {
     return (
       <section className="stack session">
         {progress}
-        <p className="eyebrow">New word</p>
-        <p className="word-prompt"><WordWithReading word={question.word} reading={question.reading} /></p>
-        <p className="word-romaji muted">{question.romaji}</p>
+        <div className="session-ask">
+          <p className="eyebrow">New word</p>
+          <p className="word-prompt"><WordWithReading word={question.word} reading={question.reading} /></p>
+          <p className="word-romaji muted">{question.romaji}</p>
+        </div>
+        <div className="session-answer">
         <p className="teach-meaning">{question.gloss}</p>
         {question.example && (
           <div className="example">
@@ -48,6 +51,7 @@ export function VocabSession(props: {
           </div>
         )}
         <button className="primary" onClick={quiz.markTaught}>Got it</button>
+        </div>
       </section>
     );
   }
@@ -56,15 +60,18 @@ export function VocabSession(props: {
   return (
     <section className="stack session">
       {progress}
-      <p className="eyebrow">{asksEnglish ? "What does this mean?" : "Which word means this?"}</p>
-      {asksEnglish ? (
-        <p className="word-prompt">
-          <WordWithReading word={question.word} reading={question.showReading ? question.reading : undefined} />
-        </p>
-      ) : (
-        <p className="meaning-prompt">{question.gloss}</p>
-      )}
+      <div className="session-ask">
+        <p className="eyebrow">{asksEnglish ? "What does this mean?" : "Which word means this?"}</p>
+        {asksEnglish ? (
+          <p className="word-prompt">
+            <WordWithReading word={question.word} reading={question.showReading ? question.reading : undefined} />
+          </p>
+        ) : (
+          <p className="meaning-prompt">{question.gloss}</p>
+        )}
+      </div>
 
+      <div className="session-answer">
       <div className="options options-single">
         {question.options.map((option) => {
           const state =
@@ -94,6 +101,7 @@ export function VocabSession(props: {
         {picked !== undefined && !isCorrect && (
           <button className="primary" onClick={quiz.advance}>Next</button>
         )}
+      </div>
       </div>
     </section>
   );
