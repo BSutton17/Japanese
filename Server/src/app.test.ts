@@ -80,6 +80,7 @@ function setup() {
     topicRequests: 0,
     failTopics: false,
     spentUsage: { textIn: 0, audioIn: 0, textOut: 0, audioOut: 0 },
+    spoken: new Map<string, number>(),
   };
   const talkStore: TalkStore = {
     saveSession: async (session) => void talk.saved.push(session),
@@ -102,6 +103,7 @@ function setup() {
     },
     getTopics: async (date) => talk.topics.get(date) ?? null,
     saveTopics: async (date, topics) => void talk.topics.set(date, [...topics]),
+    spokenWords: async () => talk.spoken,
   };
   const app = createApp({
     kanaStore: fake.store,
@@ -326,6 +328,21 @@ describe("progress route", () => {
     });
   });
 
+  it("reports a separate speaking and listening level from the words said in Talk", async () => {
+    const { app, signIn, talk } = setup();
+    const Cookie = await signIn();
+    const n5 = WORDS.filter((word) => word.level === "N5");
+    for (const word of n5) talk.spoken.set(word.id, 2);
+    const report = (await (await app.request("/api/progress?today=2026-11-04", { headers: { Cookie } })).json()) as {
+      level: { reached: string | null };
+      speaking: { level: { reached: string | null; next: string }; levels: { level: string; remembered: number }[]; wordsUsed: number };
+    };
+    expect(report.level.reached).toBeNull();
+    expect(report.speaking.level).toMatchObject({ reached: "N5", next: "N4" });
+    expect(report.speaking.levels[0]).toMatchObject({ level: "N5", remembered: n5.length });
+    expect(report.speaking.wordsUsed).toBe(n5.length);
+  });
+
   it("reports streak, today, kana, and the calendar from saved activity", async () => {
     const { app, signIn, progress } = setup();
     const Cookie = await signIn();
@@ -435,6 +452,16 @@ describe("talk routes", () => {
     expect(talk.tokenRequests[0]?.instructions).toMatch(/- I'm going to Japan/);
     expect((await post("/talk/token", { earlier: "nonsense" }, Cookie)).status).toBe(200);
     expect(talk.tokenRequests[1]?.instructions).not.toMatch(/# Earlier in this conversation/);
+  });
+
+  it("count words said in Talk as known, so either mode can use them", async () => {
+    const { post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    const word = WORDS.find((candidate) => candidate.word === "今年")!;
+    talk.spoken.set(word.id, 1);
+    await post("/talk/token", { mode: "conversation" }, Cookie);
+    const studied = talk.tokenRequests[0]!.instructions.split("used aloud with you:\n")[1]!.split("\n\n")[0]!;
+    expect(studied).toContain("今年");
   });
 
   it("reject an unknown mode", async () => {

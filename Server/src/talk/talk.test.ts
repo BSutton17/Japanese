@@ -169,17 +169,17 @@ describe("tutor instructions", () => {
   it("lists words the learner has studied, and not others", () => {
     const text = instructions({ cards: studied(3) });
     expect(text).toContain(WORDS[0]!.word);
-    const studiedSection = text.split("Words they have studied:")[1]!.split("Good new words")[0]!;
+    const studiedSection = text.split("Words they have studied or used aloud with you:")[1]!.split("Good new words")[0]!;
     expect(studiedSection).not.toContain(WORDS[3]!.meanings[0]!);
   });
 
   it("says so when nothing has been studied", () => {
-    expect(instructions()).toMatch(/Words they have studied:\nNone yet\./);
+    expect(instructions()).toMatch(/Words they have studied or used aloud with you:\nNone yet\./);
   });
 
   it("caps the word list so the instructions stay small", () => {
     const text = instructions({ cards: studied(1000) });
-    const section = text.split("Words they have studied:\n")[1]!.split("\n\nGood new words")[0]!;
+    const section = text.split("Words they have studied or used aloud with you:\n")[1]!.split("\n\nGood new words")[0]!;
     expect(section.split("\n")).toHaveLength(60);
   });
 

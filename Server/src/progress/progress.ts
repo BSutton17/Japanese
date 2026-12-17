@@ -106,14 +106,11 @@ export function computeComeback(activity: readonly DayActivity[], peak: number, 
   return none;
 }
 
-/** Per-level vocabulary remembered right now, which falls on its own as memories fade. */
-export function computeLevels(cards: ReadonlyMap<string, Card>, now: Date) {
+/** Each level's progress, from how much of each of its words counts, between 0 and 1. */
+function levelsFrom(credit: (word: (typeof WORDS)[number]) => number) {
   return LEVELS.map((level) => {
     const words = WORDS.filter((word) => word.level === level);
-    const remembered = words.reduce((sum, word) => {
-      const card = cards.get(word.id);
-      return card ? sum + recallChance(card, now) : sum;
-    }, 0);
+    const remembered = words.reduce((sum, word) => sum + credit(word), 0);
     return {
       level,
       total: words.length,
@@ -121,6 +118,26 @@ export function computeLevels(cards: ReadonlyMap<string, Card>, now: Date) {
       progress: Math.min(remembered / (words.length * LEVEL_REACHED_SHARE), 1),
     };
   });
+}
+
+/** Per-level vocabulary remembered right now, which falls on its own as memories fade. */
+export function computeLevels(cards: ReadonlyMap<string, Card>, now: Date) {
+  return levelsFrom((word) => {
+    const card = cards.get(word.id);
+    return card ? recallChance(card, now) : 0;
+  });
+}
+
+// A word said in only one conversation may just have been repeated after Yuki, so it counts half.
+// Using it again in another conversation shows it's really theirs.
+const CONVERSATIONS_FOR_FULL_CREDIT = 2;
+
+/**
+ * Per-level vocabulary used aloud in Talk, for the speaking and listening level. `conversations`
+ * says how many conversations each word was said in.
+ */
+export function computeSpokenLevels(conversations: ReadonlyMap<string, number>) {
+  return levelsFrom((word) => Math.min(conversations.get(word.id) ?? 0, CONVERSATIONS_FOR_FULL_CREDIT) / CONVERSATIONS_FOR_FULL_CREDIT);
 }
 
 /**

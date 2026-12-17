@@ -2,6 +2,7 @@ import type { Card } from "ts-fsrs";
 import { nextNewWords } from "../vocab/session.js";
 import type { Word } from "../vocab/types.js";
 import { WORDS } from "../vocab/words.js";
+import { abilityFrom, computeSpokenLevels } from "../progress/progress.js";
 import { memoryForTutor, speakingLevelName, type TutorMemory } from "./memory.js";
 import type { DailyTopic } from "./topics.js";
 
@@ -29,6 +30,8 @@ export interface TutorContext {
    * She reconnects every few minutes, and without this she forgets what she's already taught.
    */
   earlier?: EarlierInSession;
+  /** How many conversations each word has been said in, by word id. They count as known words. */
+  spokenWords?: ReadonlyMap<string, number>;
 }
 
 export interface EarlierInSession {
@@ -140,11 +143,14 @@ function japaneseDifficulty(ability: number): string {
 }
 
 export function buildTutorInstructions(context: TutorContext): string {
-  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier } = context;
+  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map() } = context;
   const speaking = memory?.speakingAbility ?? null;
-  const known = WORDS.filter((word) => cards.has(word.id)).slice(0, MAX_KNOWN_WORDS);
+  const spokenAbility = spokenWords.size ? abilityFrom(computeSpokenLevels(spokenWords)) : 0;
+  // Words they've said aloud count as known too, so what they learn by voice comes up again in either mode.
+  const known = WORDS.filter((word) => cards.has(word.id) || spokenWords.has(word.id)).slice(0, MAX_KNOWN_WORDS);
   const alreadyPracticed = [...(memory?.practiced ?? []).map((note) => note.text), ...(earlier?.practiced ?? [])];
   const upcoming = nextNewWords(cards, NEW_WORD_CANDIDATES)
+    .filter((word) => !spokenWords.has(word.id))
     .filter((word) => !alreadyPracticed.some((text) => text.includes(word.word)))
     .slice(0, NEW_WORD_CHOICES);
   const level = levelName ? `${levelName}, working toward ${nextLevel ?? "mastery"}` : "below N5";
@@ -166,9 +172,9 @@ The learner uses this hands-free while driving, eating, or playing games. Everyt
 
 # The learner's level
 Their study record puts them at about ${level}, but that only counts vocabulary and kana practice, and can be well below how they really speak.
-${speaking === null ? "" : `In past conversations, they've spoken at about ${speakingLevelName(speaking)}.\n`}${japaneseDifficulty(Math.max(ability, speaking ?? 0))} What they actually say matters more than any of this: if they speak in full Japanese sentences, match that level right away and stretch them slightly above it.
+${speaking === null ? "" : `In past conversations, they've spoken at about ${speakingLevelName(speaking)}.\n`}${japaneseDifficulty(Math.max(ability, speaking ?? 0, spokenAbility))} What they actually say matters more than any of this: if they speak in full Japanese sentences, match that level right away and stretch them slightly above it.
 ${easingBack ? "They are coming back after a break. Start a little easier than usual, be encouraging, and never make them feel bad about the gap. If they're doing well, climb back up quickly.\n" : ""}
-Words they have studied:
+Words they have studied or used aloud with you:
 ${known.length ? known.map(describeWord).join("\n") : "None yet."}
 
 Good new words to teach next, when one fits naturally:

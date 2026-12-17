@@ -68,11 +68,20 @@ export interface AbilityDescription {
   percentToNext: number;
 }
 
+export interface LevelProgress {
+  level: string;
+  total: number;
+  remembered: number;
+  progress: number;
+}
+
 export interface ProgressReport {
   level: AbilityDescription;
   peak: AbilityDescription;
   comeback: { active: boolean; daysAway: number; remainingDrop: number };
-  levels: { level: string; total: number; remembered: number; progress: number }[];
+  levels: LevelProgress[];
+  /** From the words said in Talk, apart from the reading level above, which comes from Vocab. */
+  speaking: { level: AbilityDescription; levels: LevelProgress[]; wordsUsed: number };
   streak: { current: number; longest: number; freezes: number; practicedToday: boolean };
   calendar: { date: string; answers: number; frozen: boolean }[];
   today: { answers: number; correct: number };

@@ -1,0 +1,91 @@
+import { OTHER_FORMS } from "../vocab/forms.js";
+import type { Word } from "../vocab/types.js";
+import { WORDS } from "../vocab/words.js";
+import type { TalkTurn } from "./store.js";
+
+/** Raise this when matching changes, so conversations already saved are read again. */
+export const SPOKEN_MATCH_VERSION = 1;
+
+// Verbs and adjectives rarely appear in their dictionary form when spoken, so each also matches by the
+// stems its common forms start with: 行き(ます), 行っ(て), 行か(ない), 食べ(ます), 高く, 高かっ(た).
+const GODAN_I: Record<string, string> = { う: "い", く: "き", ぐ: "ぎ", す: "し", つ: "ち", ぬ: "に", ぶ: "び", む: "み", る: "り" };
+const GODAN_TE: Record<string, string> = { う: "っ", つ: "っ", る: "っ", く: "い", ぐ: "い", す: "し", ぬ: "ん", ぶ: "ん", む: "ん" };
+const GODAN_A: Record<string, string> = { う: "わ", く: "か", ぐ: "が", す: "さ", つ: "た", ぬ: "な", ぶ: "ば", む: "ま", る: "ら" };
+const KANJI = /^[\u3400-\u9fff\uf900-\ufaff々]$/;
+const HAS_KANJI = /[\u3400-\u9fff\uf900-\ufaff々]/;
+// A stem written only in kana this short, like すか from すく, turns up inside other words.
+const MIN_KANA_STEM_LENGTH = 3;
+// Kana readings this short turn up inside too many other words to mean anything on their own.
+const MIN_READING_LENGTH = 3;
+// Endings that are also some rare word's reading, as ました is 真下's.
+const GRAMMAR_ENDINGS = new Set(["ました", "ません", "ましょう", "でした", "でしょう", "だった", "ですか", "ですね", "ですよ"]);
+
+function stems(spelling: string, pos: string): string[] {
+  const base = spelling.slice(0, -1);
+  const last = spelling.slice(-1);
+  if (pos.startsWith("v1") || pos === "vk") return [base];
+  if (pos.startsWith("v5")) {
+    const forms = [GODAN_I[last], GODAN_TE[last], GODAN_A[last]].filter((ending): ending is string => Boolean(ending)).map((ending) => base + ending);
+    // 行く is the one godan verb with a different て form: 行って.
+    if (pos === "v5k-s") forms.push(`${base}っ`);
+    return forms;
+  }
+  if (pos === "adj-ix") return [`${spelling.slice(0, -2)}よく`, `${spelling.slice(0, -2)}よかっ`];
+  if (pos === "adj-i") return [`${base}く`, `${base}かっ`];
+  return [];
+}
+
+/** Too short to count on its own: anything one character long except a kanji, like 目 or 水. */
+function usable(form: string): boolean {
+  return form.length > 1 || KANJI.test(form);
+}
+
+function spellingsOf(word: Word): string[] {
+  // 今日は is also how こんにちは can be written, but said aloud it's nearly always 今日 and は.
+  const others = (OTHER_FORMS[word.id] ?? []).filter((form) => !form.endsWith("は"));
+  const spellings = [word.word, ...others];
+  if (word.reading !== word.word && word.reading.length >= MIN_READING_LENGTH) spellings.push(word.reading);
+  return spellings.filter((spelling) => !GRAMMAR_ENDINGS.has(spelling));
+}
+
+function buildForms(): { forms: Map<string, string>; longest: number } {
+  const forms = new Map<string, string>();
+  // WORDS runs from most to least common, so a form two words share goes to the commoner one:
+  // 行き is far more often 行きます than the noun 行き.
+  for (const word of WORDS) {
+    for (const spelling of spellingsOf(word)) {
+      const stemmed = stems(spelling, word.pos).filter((stem) => HAS_KANJI.test(stem) || stem.length >= MIN_KANA_STEM_LENGTH);
+      for (const form of [spelling, ...stemmed]) if (usable(form) && !forms.has(form)) forms.set(form, word.id);
+    }
+  }
+  const longest = Math.max(...[...forms.keys()].map((form) => form.length));
+  return { forms, longest };
+}
+
+let cached: ReturnType<typeof buildForms> | undefined;
+
+/** The ids of the vocabulary words in some Japanese, matching the longest word at each point. */
+export function wordsIn(text: string): string[] {
+  cached ??= buildForms();
+  const { forms, longest } = cached;
+  const found = new Set<string>();
+  let index = 0;
+  while (index < text.length) {
+    let matched = 0;
+    for (let length = Math.min(longest, text.length - index); length > 0; length--) {
+      const id = forms.get(text.slice(index, index + length));
+      if (id) {
+        found.add(id);
+        matched = length;
+        break;
+      }
+    }
+    index += matched || 1;
+  }
+  return [...found];
+}
+
+/** The vocabulary words the learner said in one conversation. Her lines don't count. */
+export function wordsSaid(turns: readonly TalkTurn[]): string[] {
+  return wordsIn(turns.filter((turn) => turn.role === "learner").map((turn) => turn.text).join("\n"));
+}

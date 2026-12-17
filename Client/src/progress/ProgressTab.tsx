@@ -50,6 +50,7 @@ export function ProgressTab() {
   return (
     <section className="stack progress">
       <LevelCard report={report} />
+      <SpeakingCard report={report} />
       <StreakCard report={report} />
       <ActivityCard report={report} />
       <VocabularyCard report={report} />
@@ -71,7 +72,7 @@ function LevelCard({ report }: { report: ProgressReport }) {
   const belowPeak = peak.ability > level.ability;
   return (
     <div className="card">
-      <h2 className="group-title">Your level</h2>
+      <h2 className="group-title">Reading level</h2>
       <p className="hero-figure">{levelName(level)}</p>
       <p className="hero-caption">{levelCaption(level)}</p>
       {comeback.active && (
@@ -85,7 +86,39 @@ function LevelCard({ report }: { report: ProgressReport }) {
           Your peak: {levelName(peak)}. {levelCaption(peak)}.
         </p>
       )}
-      <p className="fine-print">An estimate from the vocabulary you remember right now. N-levels are unofficial.</p>
+      <p className="fine-print">An estimate from the vocabulary you remember right now in Vocab. N-levels are unofficial.</p>
+    </div>
+  );
+}
+
+function SpeakingCard({ report }: { report: ProgressReport }) {
+  const { level, levels, wordsUsed } = report.speaking;
+  const current = levels[Math.min(Math.floor(level.ability), levels.length - 1)]!;
+  return (
+    <div className="card">
+      <h2 className="group-title">Speaking &amp; listening level</h2>
+      <p className="hero-figure">{levelName(level)}</p>
+      <p className="hero-caption">{levelCaption(level)}</p>
+      <div className="level-row">
+        <div className="level-head">
+          <span className="level-name">{current.level}</span>
+          <span className="muted">{current.remembered.toLocaleString()} of {current.total.toLocaleString()} words used</span>
+        </div>
+        <div
+          className="level-bar"
+          role="progressbar"
+          aria-label={`Speaking progress toward ${current.level}`}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(current.progress * 100)}
+        >
+          <i style={{ width: `${current.progress * 100}%` }} />
+        </div>
+      </div>
+      <p className="fine-print">
+        From the {wordsUsed.toLocaleString()} {wordsUsed === 1 ? "word" : "words"} you've said in Talk, tutoring included. A word
+        counts half the first time, and fully once you've used it in a second conversation.
+      </p>
     </div>
   );
 }
@@ -165,7 +198,7 @@ function VocabularyCard({ report }: { report: ProgressReport }) {
   const peakWithinRow = peak.ability - peakRow;
   return (
     <div className="card">
-      <h2 className="group-title">Words you remember</h2>
+      <h2 className="group-title">Words you remember reading</h2>
       <ul className="level-rows">
         {levels.map((level, index) => (
           <li key={level.level} className="level-row">

@@ -2,6 +2,7 @@ import { getDb } from "../db.js";
 import { EMPTY_MEMORY, type TutorMemory } from "./memory.js";
 import { NO_USAGE, type AiPlan, type TalkUsage } from "./plan.js";
 import type { TalkMode } from "./prompt.js";
+import { SPOKEN_MATCH_VERSION, wordsSaid } from "./spoken.js";
 import type { DailyTopic } from "./topics.js";
 
 export interface TalkTurn {
@@ -38,12 +39,17 @@ export interface TalkStore {
   clearMemory(): Promise<void>;
   getTopics(date: string): Promise<DailyTopic[] | null>;
   saveTopics(date: string, topics: readonly DailyTopic[]): Promise<void>;
+  /** How many conversations each vocabulary word was said in, by word id. */
+  spokenWords(): Promise<Map<string, number>>;
 }
 
 interface TalkDoc extends Omit<TalkSession, "id"> {
   _id: string;
   learnerTurns: number;
   learnedAt?: Date;
+  /** The words the learner said, read with the matching that SPOKEN_MATCH_VERSION names. */
+  spokenWords?: string[];
+  spokenVersion?: number;
 }
 
 interface SettingsDoc {
@@ -71,7 +77,11 @@ export const mongoTalkStore: TalkStore = {
     // Saved repeatedly during a conversation, so a crash loses very little.
     await db
       .collection<TalkDoc>("talkSessions")
-      .replaceOne({ _id: id }, { ...session, learnerTurns }, { upsert: true });
+      .replaceOne(
+        { _id: id },
+        { ...session, learnerTurns, spokenWords: wordsSaid(session.turns), spokenVersion: SPOKEN_MATCH_VERSION },
+        { upsert: true },
+      );
   },
 
   async pendingSessions(finishedId, now) {
@@ -85,7 +95,10 @@ export const mongoTalkStore: TalkStore = {
       .sort({ startedAt: 1 })
       .limit(MAX_PENDING)
       .toArray();
-    return docs.map(({ _id, learnerTurns: _turns, learnedAt: _learned, ...session }) => ({ id: _id, ...session }));
+    return docs.map(({ _id, learnerTurns: _turns, learnedAt: _learned, spokenWords: _words, spokenVersion: _version, ...session }) => ({
+      id: _id,
+      ...session,
+    }));
   },
 
   async markLearned(ids) {
@@ -147,6 +160,32 @@ export const mongoTalkStore: TalkStore = {
   async getTopics(date) {
     const db = await getDb();
     return (await db.collection<TopicsDoc>("dailyTopics").findOne({ _id: date }))?.topics ?? null;
+  },
+
+  async spokenWords() {
+    const db = await getDb();
+    const sessions = db.collection<TalkDoc>("talkSessions");
+    // Conversations saved before this was tracked, or read with older matching, are read now, once.
+    const stale = await sessions
+      .find({ spokenVersion: { $ne: SPOKEN_MATCH_VERSION } }, { projection: { turns: 1 } })
+      .toArray();
+    if (stale.length) {
+      await sessions.bulkWrite(
+        stale.map((doc) => ({
+          updateOne: {
+            filter: { _id: doc._id },
+            update: { $set: { spokenWords: wordsSaid(doc.turns ?? []), spokenVersion: SPOKEN_MATCH_VERSION } },
+          },
+        })),
+      );
+    }
+    const rows = await sessions
+      .aggregate<{ _id: string; conversations: number }>([
+        { $unwind: "$spokenWords" },
+        { $group: { _id: "$spokenWords", conversations: { $sum: 1 } } },
+      ])
+      .toArray();
+    return new Map(rows.map((row) => [row._id, row.conversations]));
   },
 
   async saveTopics(date, topics) {

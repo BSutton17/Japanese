@@ -12,7 +12,7 @@ import {
 import { KANA, KANA_BY_ID, isScript } from "./kana/data.js";
 import { buildSession as buildKanaSession, buildSummary as buildKanaSummary, findRow, type KanaSelection } from "./kana/session.js";
 import type { KanaStore } from "./kana/store.js";
-import { buildCalendar, buildProgress, computeStreak, describeAbility } from "./progress/progress.js";
+import { abilityFrom, buildCalendar, buildProgress, computeSpokenLevels, computeStreak, describeAbility } from "./progress/progress.js";
 import type { ProgressStore } from "./progress/store.js";
 import { applyReview } from "./srs.js";
 import type { AnalysisRequest } from "./talk/analysis.js";
@@ -328,10 +328,11 @@ export function createApp({
       return c.json({ error: `You've reached your $${MONTHLY_BUDGET_USD} paid limit for this month. Switch to free in Settings to keep talking.` }, 409);
     }
 
-    const [{ cards, progress }, memory, topics] = await Promise.all([
+    const [{ cards, progress }, memory, topics, spokenWords] = await Promise.all([
       loadVocabProgress(date, now),
       talkStore.getMemory(),
       talkStore.getTopics(date),
+      talkStore.spokenWords(),
     ]);
     const level = describeAbility(progress.ability);
     const instructions = buildTutorInstructions({
@@ -345,6 +346,7 @@ export function createApp({
       topics: topics ?? [],
       specialDays: specialDaysOn(date),
       earlier: parseEarlier(earlier),
+      spokenWords,
     });
     try {
       const token = await createLiveToken({ plan, instructions, handle, seedHistory: seedHistory === true });
@@ -445,11 +447,13 @@ export function createApp({
   app.get("/progress", async (c) => {
     const now = new Date();
     const today = todayFrom(c.req.query("today"), now);
-    const [{ activity, progress }, hiragana, katakana] = await Promise.all([
+    const [{ activity, progress }, hiragana, katakana, spokenWords] = await Promise.all([
       loadVocabProgress(today, now),
       kanaStore.getCards("hiragana"),
       kanaStore.getCards("katakana"),
+      talkStore.spokenWords(),
     ]);
+    const speakingLevels = computeSpokenLevels(spokenWords);
     const streak = computeStreak(activity, today);
     const todayActivity = activity.find((day) => day.date === today);
     return c.json({
@@ -457,6 +461,12 @@ export function createApp({
       peak: describeAbility(progress.peak),
       comeback: progress.comeback,
       levels: progress.levels,
+      // From the words they've said in Talk, tutoring included, so practice by voice moves a level too.
+      speaking: {
+        level: describeAbility(abilityFrom(speakingLevels)),
+        levels: speakingLevels,
+        wordsUsed: spokenWords.size,
+      },
       streak: {
         current: streak.current,
         longest: streak.longest,
