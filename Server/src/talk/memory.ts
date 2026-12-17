@@ -13,6 +13,8 @@ export interface TutorMemory {
   struggles: MemoryNote[];
   topics: MemoryNote[];
   followUps: MemoryNote[];
+  /** Japanese they've already practiced, so she moves on to new things. Older notes don't have it. */
+  practiced?: MemoryNote[];
 }
 
 export interface ConversationAnalysis {
@@ -22,6 +24,8 @@ export interface ConversationAnalysis {
   struggles: string[];
   topics: string[];
   followUps: string[];
+  /** Only what this conversation practiced. Earlier practice is kept by the merge. */
+  practiced?: string[];
 }
 
 export const EMPTY_MEMORY: TutorMemory = {
@@ -31,12 +35,15 @@ export const EMPTY_MEMORY: TutorMemory = {
   struggles: [],
   topics: [],
   followUps: [],
+  practiced: [],
 };
 
 const MAX_FACTS = 40;
 const MAX_STRUGGLES = 8;
 const MAX_TOPICS = 12;
 const MAX_FOLLOW_UPS = 6;
+const MAX_PRACTICED = 50;
+const MAX_PRACTICED_LENGTH = 40;
 const MAX_NOTE_LENGTH = 200;
 // One conversation moves the level only part of the way, because one good or bad day isn't the whole picture.
 const NEW_LEVEL_WEIGHT = 0.4;
@@ -62,6 +69,14 @@ function toNotes(existing: readonly MemoryNote[], incoming: readonly string[], l
     .slice(-limit);
 }
 
+/** Adds what was just practiced to what was practiced before, with anything practiced again moved to the end. */
+function addPracticed(existing: readonly MemoryNote[], incoming: readonly string[], date: string): MemoryNote[] {
+  const fresh = clean(incoming.map((text) => text.slice(0, MAX_PRACTICED_LENGTH)));
+  const repeated = new Set(fresh);
+  const kept = existing.filter((note) => !repeated.has(note.text));
+  return [...kept, ...fresh.map((text) => ({ text, date }))].slice(-MAX_PRACTICED);
+}
+
 export function mergeAnalysis(memory: TutorMemory, analysis: ConversationAnalysis, date: string): TutorMemory {
   // Each list comes back complete, so corrections replace old notes. A list that suddenly
   // loses most of its facts is far more likely a bad reply than the learner's life changing.
@@ -83,6 +98,7 @@ export function mergeAnalysis(memory: TutorMemory, analysis: ConversationAnalysi
     struggles: toNotes(memory.struggles, analysis.struggles, MAX_STRUGGLES, date),
     topics: toNotes(memory.topics, analysis.topics, MAX_TOPICS, date),
     followUps: toNotes(memory.followUps, analysis.followUps, MAX_FOLLOW_UPS, date),
+    practiced: addPracticed(memory.practiced ?? [], analysis.practiced ?? [], date),
   };
 }
 
@@ -94,6 +110,11 @@ function list(title: string, notes: readonly MemoryNote[]): string {
   return notes.length ? `${title}\n${notes.map((note) => `- ${note.text}`).join("\n")}\n` : "";
 }
 
+function practicedList(notes: readonly MemoryNote[]): string {
+  if (!notes.length) return "";
+  return `Japanese they've already practiced with you, so don't teach these as new. Reuse them inside new sentences, and review one only when they struggled with it:\n${notes.map((note) => note.text).join("、")}\n`;
+}
+
 /** The part of her instructions that holds what she remembers, or nothing for a first conversation. */
 export function memoryForTutor(memory: TutorMemory): string {
   const notes = [
@@ -102,6 +123,7 @@ export function memoryForTutor(memory: TutorMemory): string {
     list("Worth asking how these went:", memory.followUps),
     list("They've been working on, so practice these when it fits:", memory.struggles),
     list("Talked about recently, so don't keep repeating these:", memory.topics),
+    practicedList(memory.practiced ?? []),
   ].join("");
   if (!notes) return "";
   return `# What you remember about them

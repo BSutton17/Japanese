@@ -131,7 +131,7 @@ export const mongoTalkStore: TalkStore = {
     const doc = await db.collection<MemoryDoc>("tutorMemory").findOne({ _id: "main" });
     if (!doc) return EMPTY_MEMORY;
     const { _id, ...memory } = doc;
-    return memory;
+    return { ...EMPTY_MEMORY, ...memory };
   },
 
   async saveMemory(memory) {

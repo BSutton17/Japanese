@@ -1,3 +1,4 @@
+import type { EarlierInSession } from "./talk/earlier";
 export type Script = "hiragana" | "katakana";
 export type CardStatus = "new" | "learning" | "due" | "strong";
 
@@ -191,7 +192,7 @@ export const api = {
 
   progress: () => request<ProgressReport>(`/progress?today=${localDate()}`),
 
-  talkToken: (options: { handle?: string; seedHistory: boolean; plan?: AiPlan; mode: TalkMode }) =>
+  talkToken: (options: { handle?: string; seedHistory: boolean; plan?: AiPlan; mode: TalkMode; earlier: EarlierInSession }) =>
     post<TalkToken>("/talk/token", { ...options, today: localDate() }),
   saveTalkSession: (id: string, snapshot: TalkSessionSnapshot) =>
     request<{ ok: true }>(`/talk/sessions/${id}`, { method: "PUT", body: JSON.stringify(snapshot) }),

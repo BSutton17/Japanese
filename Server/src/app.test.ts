@@ -426,6 +426,17 @@ describe("talk routes", () => {
     expect(tutor.switchPrompt).toMatch(/チューター/);
   });
 
+  it("remind her what this conversation already practiced, ignoring anything malformed", async () => {
+    const { post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    const earlier = { practiced: ["今年", 5, "こちらこそ"], learnerLines: ["I'm going\nto Japan"] };
+    expect((await post("/talk/token", { mode: "tutor", earlier }, Cookie)).status).toBe(200);
+    expect(talk.tokenRequests[0]?.instructions).toMatch(/今年、こちらこそ/);
+    expect(talk.tokenRequests[0]?.instructions).toMatch(/- I'm going to Japan/);
+    expect((await post("/talk/token", { earlier: "nonsense" }, Cookie)).status).toBe(200);
+    expect(talk.tokenRequests[1]?.instructions).not.toMatch(/# Earlier in this conversation/);
+  });
+
   it("reject an unknown mode", async () => {
     const { post, signIn, talk } = setup();
     const Cookie = await signIn();

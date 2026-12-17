@@ -2,6 +2,7 @@ import { api, ApiError, localDate, type AiPlan, type TalkMode, type TalkTurn, ty
 import { getSettings } from "../settings";
 import { AudioPlayer, MicCapture, bytesToBase64 } from "./audio";
 import { EchoDetector, soundsLikeHer } from "./echo";
+import { earlierInSession } from "./earlier";
 
 export type TalkStatus = "idle" | "starting" | "connecting" | "listening" | "speaking" | "reconnecting" | "ended" | "error";
 
@@ -60,13 +61,15 @@ interface LiveMessage {
 const SAVE_EVERY_MS = 30_000;
 const MAX_RECONNECT_ATTEMPTS = 6;
 const GO_AWAY_GRACE_MS = 5_000;
-// A new connection gets this much of the conversation back, when it can't resume.
-const HISTORY_TURNS = 30;
+// A new connection gets this much of the conversation back, when it can't resume. Anything older
+// reaches her as a short list of what was practiced and said, so she doesn't teach it all again.
+const HISTORY_TURNS = 40;
 // Gemini sometimes writes notes like "<no speech>" or "{pause}" into its transcript.
 const STAGE_DIRECTIONS = /<[^<>]*>|\{[^{}]*\}/g;
 // Every turn is charged for the whole conversation so far, and audio costs far more than text. Past
-// this size, a new connection carries the conversation over as text, which is a fraction of the price.
-const CONTEXT_REFRESH_TOKENS = 5000;
+// this much audio, a new connection carries the conversation over as text, which is a fraction of the
+// price. Only audio counts, so a longer text history can't make it refresh again straight away.
+const CONTEXT_REFRESH_AUDIO_TOKENS = 3000;
 // The SDK waits forever if a connection closes before it opens, so this bounds that wait.
 const CONNECT_TIMEOUT_MS = 15_000;
 // How long a silence lasts before Yuki offers something to talk about. Then she leaves them be.
@@ -130,7 +133,7 @@ export class TalkEngine {
   private quietPrompt = "";
   private lastActivityAt = 0;
   private quietNudges = 0;
-  private contextTokens = 0;
+  private contextAudioTokens = 0;
   /** So what's said next starts its own line, even from the same speaker. */
   private turnEnded = false;
   private recordings = new Map<number, string[]>();
@@ -232,7 +235,8 @@ export class TalkEngine {
     try {
       // Every connection needs its own token, including one that resumes a conversation.
       // A conversation stays on one plan, even if Settings changes while it's running.
-      const token = await api.talkToken({ handle: this.handle, seedHistory, plan: this.plan, mode: this.mode });
+      const earlier = earlierInSession(this.state.turns, HISTORY_TURNS);
+      const token = await api.talkToken({ handle: this.handle, seedHistory, plan: this.plan, mode: this.mode, earlier });
       if (this.stopped) return;
       // They switched modes while this was on its way, so it has the wrong instructions.
       if (token.mode !== this.mode) {
@@ -298,7 +302,7 @@ export class TalkEngine {
       this.session = session;
       this.reconnectAttempts = 0;
       this.lastActivityAt = Date.now();
-      this.contextTokens = 0;
+      this.contextAudioTokens = 0;
       this.diagnose({ connections: this.state.diagnostics.connections + 1, plan: token.plan === "paid" ? "Paid" : "Free" });
       if (seedHistory) {
         this.sendHistory(session);
@@ -463,7 +467,7 @@ export class TalkEngine {
       textOut: this.usage.textOut + tokensOf(usage.responseTokensDetails, "TEXT") + (usage.thoughtsTokenCount ?? 0),
       audioOut: this.usage.audioOut + tokensOf(usage.responseTokensDetails, "AUDIO"),
     };
-    this.contextTokens = usage.promptTokenCount ?? this.contextTokens;
+    if (usage.promptTokensDetails) this.contextAudioTokens = tokensOf(usage.promptTokensDetails, "AUDIO");
     this.diagnose({ tokens: this.state.diagnostics.tokens + (usage.totalTokenCount ?? 0) });
   }
 
@@ -509,7 +513,7 @@ export class TalkEngine {
       if (this.state.status === "speaking") this.update({ status: "listening" });
       if (this.goAwayTimer) {
         this.moveToNewConnection();
-      } else if (this.contextTokens >= CONTEXT_REFRESH_TOKENS) {
+      } else if (this.contextAudioTokens >= CONTEXT_REFRESH_AUDIO_TOKENS) {
         // Her reply is still playing from the queue at this point, so the switch goes unnoticed.
         this.handle = undefined;
         this.moveToNewConnection();

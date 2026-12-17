@@ -29,18 +29,19 @@ function isStringList(value: unknown): value is string[] {
 
 export function parseAnalysis(text: string): ConversationAnalysis {
   const parsed = JSON.parse(text) as Record<string, unknown>;
-  const { speakingLevel, summary, facts, struggles, topics, followUps } = parsed;
+  const { speakingLevel, summary, facts, struggles, topics, followUps, practiced = [] } = parsed;
   if (
     (speakingLevel !== null && typeof speakingLevel !== "number") ||
     typeof summary !== "string" ||
     !isStringList(facts) ||
     !isStringList(struggles) ||
     !isStringList(topics) ||
-    !isStringList(followUps)
+    !isStringList(followUps) ||
+    !isStringList(practiced)
   ) {
     throw new Error("Gemini returned an analysis in the wrong shape.");
   }
-  return { speakingLevel, summary, facts, struggles, topics, followUps };
+  return { speakingLevel, summary, facts, struggles, topics, followUps, practiced };
 }
 
 function buildPrompt({ memory, turns, tutorPractice }: AnalysisRequest): string {
@@ -71,6 +72,7 @@ Return the complete updated notes:
 - struggles: Japanese grammar, words, or pronunciation they clearly had trouble with, including earlier ones that are still a problem. Don't list spelling or how things are written, because this is speech only.
 - topics: short labels for what was talked about, newest last, including recent earlier ones.
 - followUps: upcoming events or unfinished things worth asking about next time. Remove any that have been resolved.
+- practiced: only from this transcript, the Japanese words and short phrases the tutor taught or had them practice, and any they said they already know. Write each one in Japanese script only, with no English, in its plain dictionary or set-phrase form, such as 今年, こちらこそ, or 〜ていいですか. Leave out whole conversational sentences.
 
 Transcript:
 <transcript>
@@ -94,8 +96,9 @@ export async function analyzeConversation(request: AnalysisRequest): Promise<Con
           struggles: stringList,
           topics: stringList,
           followUps: stringList,
+          practiced: stringList,
         },
-        required: ["speakingLevel", "summary", "facts", "struggles", "topics", "followUps"],
+        required: ["speakingLevel", "summary", "facts", "struggles", "topics", "followUps", "practiced"],
       },
     },
   });

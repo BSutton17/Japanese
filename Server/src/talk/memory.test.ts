@@ -167,3 +167,34 @@ describe("special days", () => {
     expect(specialDaysOn("2026-11-05")).toEqual([]);
   });
 });
+
+describe("remembering what was practiced", () => {
+  it("adds this conversation's practice to earlier practice, moving repeats to the end", () => {
+    const first = mergeAnalysis(EMPTY_MEMORY, analysis({ practiced: ["今年", "こちらこそ"] }), "2026-11-01");
+    const second = mergeAnalysis(first, analysis({ practiced: ["今年", "水をください"] }), "2026-11-05");
+    expect(second.practiced).toEqual([
+      { text: "こちらこそ", date: "2026-11-01" },
+      { text: "今年", date: "2026-11-05" },
+      { text: "水をください", date: "2026-11-05" },
+    ]);
+  });
+
+  it("copes with notes and replies from before practice was tracked", () => {
+    const { practiced: _, ...oldMemory } = EMPTY_MEMORY;
+    const { practiced: __, ...oldReply } = analysis();
+    expect(mergeAnalysis(oldMemory, oldReply, "2026-11-01").practiced).toEqual([]);
+    expect(parseAnalysis(JSON.stringify({ speakingLevel: null, summary: "", facts: [], struggles: [], topics: [], followUps: [] })).practiced).toEqual([]);
+  });
+
+  it("caps the list, keeping the most recent", () => {
+    const practiced = Array.from({ length: 70 }, (_, i) => `言葉${i}`);
+    const merged = mergeAnalysis(EMPTY_MEMORY, analysis({ practiced }), "2026-11-01");
+    expect(merged.practiced).toHaveLength(50);
+    expect(merged.practiced?.at(-1)?.text).toBe("言葉69");
+  });
+
+  it("tells her not to teach them as new", () => {
+    const text = memoryForTutor({ ...EMPTY_MEMORY, practiced: [{ text: "今年", date: "2026-11-01" }, { text: "目", date: "2026-11-01" }] });
+    expect(text).toMatch(/already practiced with you, so don't teach these as new[^\n]*\n今年、目/);
+  });
+});

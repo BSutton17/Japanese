@@ -19,7 +19,7 @@ import type { AnalysisRequest } from "./talk/analysis.js";
 import type { LiveToken, LiveTokenRequest } from "./talk/live.js";
 import { mergeAnalysis, speakingLevelName, type ConversationAnalysis } from "./talk/memory.js";
 import { MONTHLY_BUDGET_USD, NO_USAGE, isPlan, usageCost, type AiPlan, type TalkUsage } from "./talk/plan.js";
-import { TALK_PROMPTS, buildTutorInstructions, type TalkMode } from "./talk/prompt.js";
+import { TALK_PROMPTS, buildTutorInstructions, type EarlierInSession, type TalkMode } from "./talk/prompt.js";
 import type { TalkStore, TalkTurn } from "./talk/store.js";
 import { specialDaysOn, type DailyTopic, type TopicRequest } from "./talk/topics.js";
 import { WORDS_BY_ID, buildSession as buildVocabSession, buildSummary as buildVocabSummary } from "./vocab/session.js";
@@ -42,6 +42,32 @@ const SESSION_ID = /^[\w-]{8,64}$/;
 const MAX_HANDLE_LENGTH = 4096;
 const MAX_TURNS = 3000;
 const MAX_TURN_LENGTH = 5000;
+// What a new connection is told about earlier in the conversation. Kept small, because her
+// instructions are charged again on every turn.
+const MAX_EARLIER_PRACTICED = 120;
+const MAX_PRACTICED_LENGTH = 40;
+const MAX_EARLIER_LINES = 40;
+const MAX_EARLIER_LINE_LENGTH = 120;
+
+/** Short single-line strings, the most recent kept. Anything else is dropped rather than refused, since it's only a reminder. */
+function shortLines(value: unknown, count: number, length: number): string[] {
+  if (!Array.isArray(value)) return [];
+  const lines = value
+    .filter((item): item is string => typeof item === "string")
+    .map((item) => item.replace(/\s+/g, " ").trim().slice(0, length))
+    .filter(Boolean);
+  return [...new Set(lines)].slice(-count);
+}
+
+function parseEarlier(value: unknown): EarlierInSession | undefined {
+  if (!value || typeof value !== "object") return undefined;
+  const { practiced, learnerLines } = value as Record<string, unknown>;
+  return {
+    practiced: shortLines(practiced, MAX_EARLIER_PRACTICED, MAX_PRACTICED_LENGTH),
+    learnerLines: shortLines(learnerLines, MAX_EARLIER_LINES, MAX_EARLIER_LINE_LENGTH),
+  };
+}
+
 function isMode(value: unknown): value is TalkMode {
   return value === "conversation" || value === "tutor";
 }
@@ -280,7 +306,7 @@ export function createApp({
   app.use("/talk/*", requireSession);
 
   app.post("/talk/token", async (c) => {
-    const { handle, seedHistory, today, plan: sessionPlan, mode = "conversation" } = await readJson(c);
+    const { handle, seedHistory, today, plan: sessionPlan, mode = "conversation", earlier } = await readJson(c);
     if (!isMode(mode)) return c.json({ error: "Unknown mode." }, 400);
     if (handle !== undefined && (typeof handle !== "string" || handle.length > MAX_HANDLE_LENGTH)) {
       return c.json({ error: "Invalid handle." }, 400);
@@ -318,6 +344,7 @@ export function createApp({
       memory,
       topics: topics ?? [],
       specialDays: specialDaysOn(date),
+      earlier: parseEarlier(earlier),
     });
     try {
       const token = await createLiveToken({ plan, instructions, handle, seedHistory: seedHistory === true });

@@ -1,0 +1,29 @@
+import { describe, expect, it } from "vitest";
+import { earlierInSession, practicedIn } from "../../../Client/src/talk/earlier.js";
+
+describe("what a new connection is reminded of", () => {
+  it("picks out the Japanese being taught in a mostly English line", () => {
+    expect(practicedIn(`Let's practice the word "and then," which is そして. Can you try saying that?`)).toEqual(["そして"]);
+    expect(practicedIn("May is 五月. Can you try saying ごがつ?")).toEqual(["五月", "ごがつ"]);
+    expect(practicedIn("Try saying こちらこそ、ありがとうございます。")).toEqual(["こちらこそ、ありがとうございます"]);
+  });
+
+  it("ignores conversation in Japanese and long sentences", () => {
+    expect(practicedIn("昨日はどんな映画を見ましたか?")).toEqual([]);
+    expect(practicedIn(`So you could say 今年の五月に友達と一緒に日本へ旅行に行く予定です in that case.`)).toEqual([]);
+  });
+
+  it("collects practice from the whole conversation, and learner lines from before the replayed part", () => {
+    const turns = [
+      { role: "tutor" as const, text: `"Year" in Japanese is 年. Can you try saying that?` },
+      { role: "learner" as const, text: "This year is 今年." },
+      { role: "tutor" as const, text: "Yes! Now say 今年日本に行きます." },
+      { role: "learner" as const, text: "今年日本に行きます。" },
+    ];
+    expect(earlierInSession(turns, 2)).toEqual({
+      practiced: ["年", "今年", "今年日本に行きます"],
+      learnerLines: ["This year is 今年."],
+    });
+    expect(earlierInSession(turns, 40).learnerLines).toEqual([]);
+  });
+});
