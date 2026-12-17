@@ -671,6 +671,16 @@ describe("tutor memory", () => {
     expect(instructions).toMatch(/they've spoken at about N4/);
   });
 
+  it("remembers the words she taught, even if her notes left them out", async () => {
+    const { post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    const session = conversation("session-12345", 4, "paid");
+    session.turns.unshift({ role: "tutor", text: `Let's learn 待つ, which means "to wait". Say 待つ.` });
+    talk.pending = [session];
+    await post("/talk/prepare", { finished: "session-12345" }, Cookie);
+    expect(talk.memory.practiced?.map((note) => note.text)).toEqual(["待つ"]);
+  });
+
   it("doesn't spend anything on a conversation too short to learn from", async () => {
     const { post, signIn, talk } = setup();
     const Cookie = await signIn();

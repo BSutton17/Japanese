@@ -89,3 +89,16 @@ export function wordsIn(text: string): string[] {
 export function wordsSaid(turns: readonly TalkTurn[]): string[] {
   return wordsIn(turns.filter((turn) => turn.role === "learner").map((turn) => turn.text).join("\n"));
 }
+
+const LATIN = /[A-Za-z]/;
+
+/**
+ * The vocabulary words she taught or used in practice, in their dictionary spelling. Only her lines
+ * that mix in English count, because that's how she teaches (Let's learn 待つ, which means "to wait").
+ * Her notes also list these, but this doesn't depend on a summary remembering them all.
+ */
+export function wordsTaught(turns: readonly TalkTurn[]): string[] {
+  const text = turns.filter((turn) => turn.role === "tutor" && LATIN.test(turn.text)).map((turn) => turn.text).join("\n");
+  const spelling = new Map(WORDS.map((word) => [word.id, word.word]));
+  return wordsIn(text).map((id) => spelling.get(id)!);
+}

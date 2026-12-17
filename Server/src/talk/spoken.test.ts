@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeSpokenLevels } from "../progress/progress.js";
 import { WORDS } from "../vocab/words.js";
-import { wordsIn, wordsSaid } from "./spoken.js";
+import { wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
 
 const spelled = (ids: string[]) => ids.map((id) => WORDS.find((word) => word.id === id)!.word);
 
@@ -48,5 +48,16 @@ describe("the speaking and listening level", () => {
 
   it("starts at nothing", () => {
     expect(computeSpokenLevels(new Map()).every((level) => level.progress === 0)).toBe(true);
+  });
+});
+
+describe("the words she taught", () => {
+  it("come from her lines that teach in English, in dictionary spelling", () => {
+    const turns = [
+      { role: "tutor" as const, text: `Let's learn 待つ, which means "to wait". Say 待つ.` },
+      { role: "learner" as const, text: "映画" },
+      { role: "tutor" as const, text: "今日は何をしましたか?" },
+    ];
+    expect(wordsTaught(turns)).toEqual(["待つ"]);
   });
 });

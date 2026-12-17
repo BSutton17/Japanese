@@ -21,6 +21,7 @@ import { mergeAnalysis, speakingLevelName, type ConversationAnalysis } from "./t
 import { MONTHLY_BUDGET_USD, NO_USAGE, isPlan, usageCost, type AiPlan, type TalkUsage } from "./talk/plan.js";
 import { TALK_PROMPTS, buildTutorInstructions, type EarlierInSession, type TalkMode } from "./talk/prompt.js";
 import type { TalkStore, TalkTurn } from "./talk/store.js";
+import { wordsTaught } from "./talk/spoken.js";
 import { specialDaysOn, type DailyTopic, type TopicRequest } from "./talk/topics.js";
 import { WORDS_BY_ID, buildSession as buildVocabSession, buildSummary as buildVocabSummary } from "./vocab/session.js";
 import type { VocabStore } from "./vocab/store.js";
@@ -171,7 +172,8 @@ export function createApp({
       const memory = await talkStore.getMemory();
       const tutorPractice = session.modes?.includes("tutor") ?? false;
       const analysis = await analyzeConversation({ memory, turns: session.turns, plan, tutorPractice });
-      await talkStore.saveMemory(mergeAnalysis(memory, analysis, session.localDate));
+      const practiced = [...(analysis.practiced ?? []), ...wordsTaught(session.turns)];
+      await talkStore.saveMemory(mergeAnalysis(memory, { ...analysis, practiced }, session.localDate));
       await talkStore.markLearned([session.id]);
     }
   };

@@ -34,7 +34,7 @@ describe("tutor instructions", () => {
       expect(text).toMatch(/# Conversation practice/);
       expect(text).toMatch(/Reply in Japanese, and never answer real conversation with an English reply/);
       expect(text).not.toMatch(/# Tutor practice/);
-      expect(text).not.toMatch(/Speak mostly English/);
+      expect(text).not.toMatch(/Speak English, like a patient private tutor/);
     }
   });
 
@@ -59,9 +59,9 @@ describe("tutor instructions", () => {
   it("leads practice mostly in English in tutor mode", () => {
     const text = instructions({ mode: "tutor" });
     expect(text).toMatch(/# Tutor practice/);
-    expect(text).toMatch(/Speak mostly English, like a patient private tutor. You are the teacher and you lead the lesson/);
-    expect(text).toMatch(/tell them first and plainly in English whether it's right, almost right, or wrong/);
-    expect(text).toMatch(/Say every Japanese word and phrase as real Japanese/);
+    expect(text).toMatch(/Speak English, like a patient private tutor[^\n]*You are the teacher and you lead the lesson/);
+    expect(text).toMatch(/say plainly whether it.s right, almost right, or wrong/);
+    expect(text).toMatch(/Say every Japanese word as real Japanese/);
     expect(text).not.toMatch(/# Conversation practice/);
     expect(text).not.toMatch(/never answer real conversation with an English reply/);
   });
@@ -76,15 +76,33 @@ describe("tutor instructions", () => {
   it("leads the lesson without asking permission, and keeps teaching new things", () => {
     const text = instructions({ mode: "tutor" });
     expect(text).toMatch(/Never ask whether they want to do something/);
-    expect(text).toMatch(/Every word or phrase you introduce must be new to them/);
+    expect(text).toMatch(/Every word you teach must be new to them/);
     expect(text).toMatch(/If they say they already know something, believe them/);
     expect(TALK_PROMPTS.tutor.greeting).toMatch(/したいかどうかは聞かないで/);
+  });
+
+  it("teaches the words, then lets them build sentences from English on their own", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).toMatch(/you teach words and they make the sentences/);
+    expect(text).toMatch(/give them a short sentence in English only, and let them say it in Japanese on their own/);
+    expect(text).toMatch(/Never say the Japanese sentence before they've tried/);
+    expect(text).toMatch(/give a hint, such as the one word they need, rather than the whole sentence/);
+    expect(text).toMatch(/If they ask what sentence to make, give them an English sentence, not the Japanese/);
+    expect(TALK_PROMPTS.tutor.quiet).toMatch(/英語の文だけを言って、日本語は言わないで/);
+  });
+
+  it("chooses everyday words, and moves on rather than drilling a word she may be mishearing", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).toMatch(/simple, concrete, everyday words/);
+    expect(text).toMatch(/Skip abstract or grammatical words/);
+    expect(text).toMatch(/Ask them to repeat a single word at most twice/);
+    expect(text).toMatch(/the mic isn't picking them up, believe them and move on/);
+    expect(text).toMatch(/quote it in Japanese, never in romaji/);
   });
 
   it("only calls an attempt right when it is, and teaches standard words", () => {
     const text = instructions({ mode: "tutor" });
     expect(text).toMatch(/Never call something perfect and then correct it/);
-    expect(text).toMatch(/a different word from the one you asked for, even one that sounds similar, it isn't right/);
     expect(text).toMatch(/"and then" is そして/);
   });
 
@@ -102,7 +120,7 @@ describe("tutor instructions", () => {
     const taught = before.split("\n")[0]!.split(/[ :]/)[0]!;
     const after = instructions({ earlier: { practiced: [taught], learnerLines: [] } }).split("when one fits naturally:\n")[1]!.split("\n\n#")[0]!;
     expect(after.split("\n").some((line) => line.startsWith(`${taught}:`) || line.startsWith(`${taught} (`))).toBe(false);
-    expect(after.split("\n")).toHaveLength(8);
+    expect(after.split("\n")).toHaveLength(15);
     const remembered = instructions({ memory: { ...EMPTY_MEMORY, practiced: [{ text: taught, date: "2026-11-01" }] } });
     expect(remembered.split("when one fits naturally:\n")[1]!.split("\n")[0]).not.toMatch(new RegExp(`^${taught}[ :]`));
   });
@@ -188,7 +206,7 @@ describe("tutor instructions", () => {
     const section = text.split("when one fits naturally:\n")[1]!.split("\n\n#")[0]!;
     const lines = section.split("\n");
     expect(lines.some((line) => line.startsWith(`${WORDS[0]!.word}:`))).toBe(false);
-    expect(lines).toHaveLength(8);
+    expect(lines).toHaveLength(15);
   });
 
   it("only mentions a comeback after a break", () => {
