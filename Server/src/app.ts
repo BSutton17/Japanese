@@ -187,9 +187,15 @@ export function createApp({
     }
   };
 
-  /** Words said aloud in Talk, plus the ones they told her they already know, which count in full. */
-  const voiceWords = async (memory: TutorMemory) =>
-    withKnownWords(await talkStore.spokenWords(), (memory.known ?? []).map((note) => note.text), CONVERSATIONS_FOR_FULL_CREDIT);
+  /**
+   * What the saved conversations show about their vocabulary. `spoken` is each word's credit toward the
+   * speaking level: words said aloud, plus the ones they told her they know, which count in full.
+   */
+  const voiceWords = async (memory: TutorMemory) => {
+    const voice = await talkStore.voiceWords();
+    const known = (memory.known ?? []).map((note) => note.text);
+    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught };
+  };
 
   const refreshTopics = async (today: string, plan: AiPlan) => {
     if (!availablePlans()[plan] || (await talkStore.getTopics(today))) return;
@@ -348,7 +354,7 @@ export function createApp({
       talkStore.getMemory(),
       talkStore.getTopics(date),
     ]);
-    const spokenWords = await voiceWords(memory);
+    const { spoken: spokenWords, taught: taughtWords } = await voiceWords(memory);
     const level = describeAbility(progress.ability);
     const instructions = buildTutorInstructions({
       mode,
@@ -362,6 +368,7 @@ export function createApp({
       specialDays: specialDaysOn(date),
       earlier: parseEarlier(earlier),
       spokenWords,
+      taughtWords,
     });
     try {
       const token = await createLiveToken({ plan, instructions, handle, seedHistory: seedHistory === true });
@@ -462,7 +469,7 @@ export function createApp({
   app.get("/progress", async (c) => {
     const now = new Date();
     const today = todayFrom(c.req.query("today"), now);
-    const [{ activity, progress }, hiragana, katakana, spokenWords] = await Promise.all([
+    const [{ activity, progress }, hiragana, katakana, { spoken: spokenWords }] = await Promise.all([
       loadVocabProgress(today, now),
       kanaStore.getCards("hiragana"),
       kanaStore.getCards("katakana"),

@@ -4,7 +4,7 @@ import { WORDS } from "../vocab/words.js";
 import type { TalkTurn } from "./store.js";
 
 /** Raise this when matching changes, so conversations already saved are read again. */
-export const SPOKEN_MATCH_VERSION = 1;
+export const SPOKEN_MATCH_VERSION = 2;
 
 // Verbs and adjectives rarely appear in their dictionary form when spoken, so each also matches by the
 // stems its common forms start with: 行き(ます), 行っ(て), 行か(ない), 食べ(ます), 高く, 高かっ(た).
@@ -97,10 +97,18 @@ const LATIN = /[A-Za-z]/;
  * that mix in English count, because that's how she teaches (Let's learn 待つ, which means "to wait").
  * Her notes also list these, but this doesn't depend on a summary remembering them all.
  */
+export function idsTaught(turns: readonly TalkTurn[]): string[] {
+  return wordsIn(turns.filter((turn) => turn.role === "tutor" && LATIN.test(turn.text)).map((turn) => turn.text).join("\n"));
+}
+
+let spellings: Map<string, string> | undefined;
+function spelled(ids: readonly string[]): string[] {
+  spellings ??= new Map(WORDS.map((word) => [word.id, word.word]));
+  return ids.map((id) => spellings!.get(id)!);
+}
+
 export function wordsTaught(turns: readonly TalkTurn[]): string[] {
-  const text = turns.filter((turn) => turn.role === "tutor" && LATIN.test(turn.text)).map((turn) => turn.text).join("\n");
-  const spelling = new Map(WORDS.map((word) => [word.id, word.word]));
-  return wordsIn(text).map((id) => spelling.get(id)!);
+  return spelled(idsTaught(turns));
 }
 
 // "I already know this word", "I've learned that", "I know it already", and the like.
@@ -112,8 +120,7 @@ const MAX_WORDS_IN_TAUGHT_LINE = 2;
  * The words the learner said they already know, in dictionary spelling: any Japanese in their own
  * line, or else the word she had just taught them. The summary of her notes also looks for these.
  */
-export function wordsClaimedKnown(turns: readonly TalkTurn[]): string[] {
-  const spelling = new Map(WORDS.map((word) => [word.id, word.word]));
+export function idsClaimedKnown(turns: readonly TalkTurn[]): string[] {
   const claimed = new Set<string>();
   turns.forEach((turn, index) => {
     if (turn.role !== "learner" || !CLAIMS_KNOWN.test(turn.text)) return;
@@ -123,9 +130,46 @@ export function wordsClaimedKnown(turns: readonly TalkTurn[]): string[] {
       const taught = before ? wordsIn(before.text) : [];
       if (taught.length <= MAX_WORDS_IN_TAUGHT_LINE) ids = taught;
     }
-    for (const id of ids) claimed.add(spelling.get(id)!);
+    for (const id of ids) claimed.add(id);
   });
   return [...claimed];
+}
+
+export function wordsClaimedKnown(turns: readonly TalkTurn[]): string[] {
+  return spelled(idsClaimedKnown(turns));
+}
+
+/** What one conversation shows about their vocabulary, by word id, saved with it. */
+export interface VoiceRecord {
+  said: string[];
+  taught: string[];
+  known: string[];
+}
+
+export function voiceRecord(turns: readonly TalkTurn[]): VoiceRecord {
+  return { said: wordsSaid(turns), taught: idsTaught(turns), known: idsClaimedKnown(turns) };
+}
+
+/** Everything the saved conversations show about their vocabulary, by word id. */
+export interface VoiceWords {
+  /** How many conversations each word was said in. */
+  said: Map<string, number>;
+  /** The last date she taught or practiced each word with them. */
+  taught: Map<string, string>;
+  /** Words they told her they already know. */
+  known: Set<string>;
+}
+
+export const NO_VOICE_WORDS: VoiceWords = { said: new Map(), taught: new Map(), known: new Set() };
+
+export function combineRecords(records: readonly { date: string; record: VoiceRecord }[]): VoiceWords {
+  const words: VoiceWords = { said: new Map(), taught: new Map(), known: new Set() };
+  for (const { date, record } of records) {
+    for (const id of new Set(record.said)) words.said.set(id, (words.said.get(id) ?? 0) + 1);
+    for (const id of record.taught) if ((words.taught.get(id) ?? "") < date) words.taught.set(id, date);
+    for (const id of record.known) words.known.add(id);
+  }
+  return words;
 }
 
 /** The id of the word written exactly like this, in any of its spellings or forms. */
@@ -139,11 +183,14 @@ function wordWritten(text: string): string | undefined {
  * Adds the words they said they already know to the words they've said aloud, counting each in full,
  * as if used in enough conversations.
  */
-export function withKnownWords(spoken: ReadonlyMap<string, number>, known: readonly string[], fullCredit: number): Map<string, number> {
+export function withKnownWords(
+  spoken: ReadonlyMap<string, number>,
+  known: readonly string[],
+  fullCredit: number,
+  knownIds: Iterable<string> = [],
+): Map<string, number> {
   const combined = new Map(spoken);
-  for (const text of known) {
-    const id = wordWritten(text);
-    if (id) combined.set(id, Math.max(combined.get(id) ?? 0, fullCredit));
-  }
+  const ids = [...knownIds, ...known.map(wordWritten).filter((id): id is string => Boolean(id))];
+  for (const id of ids) combined.set(id, Math.max(combined.get(id) ?? 0, fullCredit));
   return combined;
 }

@@ -9,6 +9,9 @@ import type { DailyTopic } from "./topics.js";
 // Her instructions are charged again on every turn, so known words are listed by spelling alone,
 // about two tokens each. Without the newer ones she teaches them again as new.
 const MAX_KNOWN_WORDS = 400;
+const REVIEW_WORDS = 15;
+const REVIEW_MIN_RANK = 40;
+const WORD_BY_ID = new Map(WORDS.map((word) => [word.id, word]));
 // More than she needs, so she can skip any that are hard to use in a sentence.
 const NEW_WORD_CHOICES = 15;
 // Enough to skip past new words she has already taught by voice but they haven't studied in the app.
@@ -34,6 +37,8 @@ export interface TutorContext {
   earlier?: EarlierInSession;
   /** How many conversations each word has been said in, by word id. They count as known words. */
   spokenWords?: ReadonlyMap<string, number>;
+  /** The last date she taught or practiced each word with them, by word id, from saved conversations. */
+  taughtWords?: ReadonlyMap<string, string>;
 }
 
 export interface EarlierInSession {
@@ -116,7 +121,14 @@ Whatever they ask for about the lesson comes before this plan, and stays in forc
 2. Then give them a short sentence in English only, and let them say it in Japanese on their own, as in: How would you say "I'll wait here"? Never say the Japanese sentence before they've tried. Make it a sentence they can build from the new word and words they already know.
 3. If the sentence needs a word or a particle they haven't learned, teach it first as its own word, the same way, before asking for the sentence. If they're stuck or ask for help, give a hint, such as the one word they need, rather than the whole sentence.
 4. After they try, say plainly whether it's right, almost right, or wrong. If it needs fixing, say the correct Japanese sentence and briefly why, then have them say it once.
-5. Give at least three English sentences with each new word, each a little different, then teach the next word. After every few new words, give a round of sentences that mix words from earlier in the lesson.
+5. Give three to five English sentences with it, each a little different.
+
+## The rhythm of a lesson
+- Never give more than five sentences in a row on one word or one kind of sentence. After three to five, switch: teach the next new word, or do a review round.
+- Alternate the two. After each new word and its sentences, about every other time, do a review round: three to five sentences that bring back words from "Words to review" and from earlier in this lesson, mixed with the newest word.
+- Vary the sentences. Don't keep swapping one place or thing into the same pattern, as in "I drink water at the station", then "at home", then "at the library". Change the verb, the person, the question, or the tense.
+- Every sentence must be something a person would really say in daily life. Never "I'll buy a car at the station" or "I'll buy an apple at the library".
+- Build each sentence only from words they know and the word being practiced. Use the simplest grammar that works: "It's necessary to understand" is 分かることが必要です, never a harder word like 理解.
 - If they ask what sentence to make, give them an English sentence, not the Japanese.
 - If they ask you to give them the Japanese, or ask how to say something, tell them.
 - Their own attempts, as in "so to say X, I should say Y", get the same plain verdict.
@@ -126,9 +138,10 @@ ${ANSWERING_QUESTIONS}
 - If they start chatting in Japanese, answer in Japanese for a turn, then turn it into practice.
 
 ## Choosing words
-- Every word you teach must be new to them. Never teach anything again that was already practiced in this conversation or in past ones, or that's in the list of words they've studied. Those are for building sentences, not for teaching again.
+- Every word you teach must be new to them. Never teach anything again that's in "Words they already know", that was practiced earlier in this conversation, or that's in "Words to review". Those are for building sentences, not for teaching again.
 - Teach simple, concrete, everyday words they can use in sentences straight away: things, places, people, actions, and describing words, such as 箱, 駅, 友達, 待つ, 買う, or 高い. Skip abstract or grammatical words that are hard to use alone, such as 訳, 場合, など, or 中々, and words every beginner already knows, such as ありがとう, はい, or ください.
-- Choose from "Good new words to teach next" when one suits, and otherwise choose any common everyday word they haven't met.
+- Teach the words in "New words for this lesson", in order. Skip one only if it's hard to use in an everyday sentence or they say they know it. Only when those run out, choose another common everyday word they haven't met.
+- When they ask to use words they already know, or words from an earlier day, use "Words to review".
 - Teach each word with the meaning and spelling people really use: "to give" is あげる, not 上げる.
 - Keep to a theme for a while, such as shopping, food, travel, home, or plans, so the sentences connect, then move on to a new one.
 - If they say they already know something, believe them. Say "OK!" and go straight to something new.
@@ -137,7 +150,8 @@ ${ANSWERING_QUESTIONS}
 - Speech over a phone mic is hard to make out, and you'll sometimes mishear them. Ask them to repeat a single word at most twice. After that, say "OK, let's keep going" and move on, without judging it.
 - If they say they did say it, or that the mic isn't picking them up, believe them and move on.
 - Correct a sound only when you're sure it was wrong, and never more than once for the same word.
-- The same goes for a whole sentence: if they've said it twice and you still hear it differently, say "OK, let's keep going" and give the next sentence.
+- The same goes for a whole sentence: ask for the same sentence at most twice in total. If it still isn't right, say the correct sentence once, say "OK, let's keep going", and give a different sentence. Never repeat "Almost! Say ..." a third time.
+- If what they said is correct, natural Japanese that answers the English well, even in other words than yours, it's right. Say so, and mention your version only if it's more natural.
 
 ## Be honest and accurate
 - Before you give a verdict, compare what they said with the correct sentence word by word, particles included. It's only right if every word and particle matches or means the same. If they left out a word, used the wrong particle, used a different word, or changed the meaning, it isn't right yet, so say what's missing.
@@ -172,19 +186,27 @@ function japaneseDifficulty(ability: number): string {
 }
 
 export function buildTutorInstructions(context: TutorContext): string {
-  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map() } = context;
+  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map() } = context;
   const speaking = memory?.speakingAbility ?? null;
   const spokenAbility = spokenWords.size ? abilityFrom(computeSpokenLevels(spokenWords)) : 0;
   // Words they've said aloud count as known too, so what they learn by voice comes up again in either mode.
-  const knownWords = WORDS.filter((word) => cards.has(word.id) || spokenWords.has(word.id)).map((word) => word.word);
+  const isKnown = (word: Word) => cards.has(word.id) || spokenWords.has(word.id) || taughtWords.has(word.id);
+  const knownWords = WORDS.filter(isKnown).map((word) => word.word);
   // Anything they said they know that isn't in the word list, such as a phrase, still counts.
   const toldYou = (memory?.known ?? []).map((note) => note.text);
   const known = [...new Set([...knownWords, ...toldYou])].slice(0, MAX_KNOWN_WORDS);
   const alreadyPracticed = [...(memory?.practiced ?? []).map((note) => note.text), ...(earlier?.practiced ?? [])];
   const upcoming = nextNewWords(cards, NEW_WORD_CANDIDATES)
-    .filter((word) => !spokenWords.has(word.id))
+    .filter((word) => !isKnown(word) && !toldYou.includes(word.word))
     .filter((word) => !alreadyPracticed.some((text) => text.includes(word.word)))
     .slice(0, NEW_WORD_CHOICES);
+  // The words she taught most recently, for review. The commonest few, like これ or する, come up anyway.
+  const toReview = [...taughtWords]
+    .map(([id, date]) => ({ word: WORD_BY_ID.get(id), date }))
+    .filter((entry): entry is { word: Word; date: string } => Boolean(entry.word) && entry.word!.rank > REVIEW_MIN_RANK)
+    .sort((a, b) => b.date.localeCompare(a.date) || a.word.rank - b.word.rank)
+    .slice(0, REVIEW_WORDS)
+    .map((entry) => entry.word);
   const level = levelName ? `${levelName}, working toward ${nextLevel ?? "mastery"}` : "below N5";
 
   return `# Your voice (the most important rule)
@@ -209,8 +231,8 @@ ${easingBack ? "They are coming back after a break. Start a little easier than u
 Words they already know, from Vocab study, from talking with you, or because they told you. Never teach these as new. Use them to build sentences:
 ${known.length ? known.join("、") : "None yet."}
 
-Good new words to teach next, when one fits naturally:
-${upcoming.map(describeWord).join("\n")}
+${mode === "tutor" ? "New words for this lesson, in order:" : "Good new words to teach next, when one fits naturally:"}
+${upcoming.map(describeWord).join("\n")}${toReview.length ? `\n\n${mode === "tutor" ? "Words to review, learned with you recently, newest first. Bring these back in review rounds:" : "Words they've been learning with you recently. Use them in conversation when they fit:"}\n${toReview.map(describeWord).join("\n")}` : ""}
 
 ${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you teach
 - Keep every turn short: one or two sentences, then hand it back. The learner should do most of the talking.

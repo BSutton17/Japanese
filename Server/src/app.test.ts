@@ -9,6 +9,7 @@ import type { LiveTokenRequest } from "./talk/live.js";
 import { EMPTY_MEMORY, type ConversationAnalysis, type TutorMemory } from "./talk/memory.js";
 import type { AiPlan } from "./talk/plan.js";
 import type { TalkSession, TalkStore } from "./talk/store.js";
+import { combineRecords, voiceRecord } from "./talk/spoken.js";
 import type { DailyTopic } from "./talk/topics.js";
 import type { VocabReview, VocabStore } from "./vocab/store.js";
 import { WORDS } from "./vocab/words.js";
@@ -81,6 +82,7 @@ function setup() {
     failTopics: false,
     spentUsage: { textIn: 0, audioIn: 0, textOut: 0, audioOut: 0 },
     spoken: new Map<string, number>(),
+    taught: new Map<string, string>(),
   };
   const talkStore: TalkStore = {
     saveSession: async (session) => void talk.saved.push(session),
@@ -103,7 +105,13 @@ function setup() {
     },
     getTopics: async (date) => talk.topics.get(date) ?? null,
     saveTopics: async (date, topics) => void talk.topics.set(date, [...topics]),
-    spokenWords: async () => talk.spoken,
+    voiceWords: async () => {
+      // Like the real store, every saved conversation counts, not just what a test sets directly.
+      const saved = combineRecords(talk.saved.map((session) => ({ date: session.localDate, record: voiceRecord(session.turns) })));
+      const said = new Map(talk.spoken);
+      for (const [id, count] of saved.said) said.set(id, (said.get(id) ?? 0) + count);
+      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known };
+    },
   };
   const app = createApp({
     kanaStore: fake.store,
@@ -462,6 +470,27 @@ describe("talk routes", () => {
     await post("/talk/token", { mode: "conversation" }, Cookie);
     const studied = talk.tokenRequests[0]!.instructions.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
     expect(studied).toContain("今年");
+  });
+
+  it("know the words taught in a saved conversation at the next start, without waiting for her notes", async () => {
+    const { app, post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    await app.request("/api/talk/sessions/session-12345", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie },
+      body: JSON.stringify({
+        ...session,
+        turns: [
+          { role: "tutor", text: `Let's learn 図書館, which means "library". Say 図書館.` },
+          { role: "learner", text: "図書館" },
+        ],
+      }),
+    });
+    await post("/talk/token", { mode: "tutor" }, Cookie);
+    const instructions = talk.tokenRequests[0]!.instructions;
+    expect(instructions.split("Use them to build sentences:\n")[1]!.split("\n")[0]).toContain("図書館");
+    expect(instructions).toMatch(/Bring these back in review rounds:\n図書館/);
+    expect(talk.memory).toBe(EMPTY_MEMORY);
   });
 
   it("reject an unknown mode", async () => {

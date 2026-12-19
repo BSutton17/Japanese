@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeSpokenLevels } from "../progress/progress.js";
 import { WORDS } from "../vocab/words.js";
-import { withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
+import { combineRecords, voiceRecord, withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
 
 const spelled = (ids: string[]) => ids.map((id) => WORDS.find((word) => word.id === id)!.word);
 
@@ -92,5 +92,31 @@ describe("words they say they already know", () => {
     expect(combined.get(year.id)).toBe(2);
     expect(combined.get(really.id)).toBe(2);
     expect(combined.size).toBe(2);
+  });
+});
+
+describe("what saved conversations show", () => {
+  const id = (spelling: string) => WORDS.find((word) => word.word === spelling)!.id;
+
+  it("records the words said, taught, and claimed as known in each conversation", () => {
+    const record = voiceRecord([
+      { role: "tutor", text: `Let's learn 図書館, which means "library". Say 図書館.` },
+      { role: "learner", text: "図書館で本を読みます。" },
+      { role: "tutor", text: `Let's learn 年, which means "year".` },
+      { role: "learner", text: "I already know this word." },
+    ]);
+    expect(record.taught).toEqual([id("図書館"), id("年")]);
+    expect(record.said).toContain(id("本"));
+    expect(record.known).toEqual([id("年")]);
+  });
+
+  it("counts conversations a word was said in, and keeps the latest date it was taught", () => {
+    const record = { said: [id("駅")], taught: [id("駅")], known: [] };
+    const words = combineRecords([
+      { date: "2026-12-18", record },
+      { date: "2026-12-01", record },
+    ]);
+    expect(words.said.get(id("駅"))).toBe(2);
+    expect(words.taught.get(id("駅"))).toBe("2026-12-18");
   });
 });

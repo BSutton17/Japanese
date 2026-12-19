@@ -209,6 +209,34 @@ describe("tutor instructions", () => {
     expect(section.split("、")).toEqual(["駅", "こちらこそ"]);
   });
 
+  it("never offers a word she has taught before as new, and brings the newest back for review", () => {
+    const station = WORDS.find((word) => word.word === "駅")!;
+    const library = WORDS.find((word) => word.word === "図書館")!;
+    const first = WORDS.find((word) => word.level === "N5" && word.rank > 40)!;
+    const taughtWords = new Map([
+      [station.id, "2026-12-01"],
+      [library.id, "2026-12-18"],
+      [first.id, "2026-12-10"],
+      [WORDS[0]!.id, "2026-12-18"],
+    ]);
+    const text = instructions({ mode: "tutor", taughtWords });
+    const newWords = text.split("New words for this lesson, in order:\n")[1]!.split("\n\n")[0]!;
+    expect(newWords).not.toMatch(new RegExp(`^${first.word}[ :]`, "m"));
+    const review = text.split("Bring these back in review rounds:\n")[1]!.split("\n\n")[0]!.split("\n");
+    expect(review.map((line) => line.split(/[ :]/)[0])).toEqual([library.word, first.word, station.word]);
+    const known = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
+    expect(known).toContain("図書館");
+    expect(instructions({ taughtWords })).toMatch(/Use them in conversation when they fit:\n図書館/);
+  });
+
+  it("switches to a new word or a review round after three to five sentences", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).toMatch(/Never give more than five sentences in a row on one word or one kind of sentence/);
+    expect(text).toMatch(/do a review round/);
+    expect(text).toMatch(/Every sentence must be something a person would really say in daily life/);
+    expect(text).toMatch(/Teach the words in "New words for this lesson", in order/);
+  });
+
   it("follows the learner's requests about the lesson, and keeps following them", () => {
     const text = instructions({ mode: "tutor" });
     expect(text).toMatch(/give exactly that many English sentences, one at a time, counting each one they try, and teach no new word until all of them are done/);
@@ -223,7 +251,8 @@ describe("tutor instructions", () => {
     expect(text).toMatch(/compare what they said with the correct sentence word by word, particles included/);
     expect(text).toMatch(/Never say "Perfect"/);
     expect(text).toMatch(/The first time a sentence needs a particle, name it and say its job/);
-    expect(text).toMatch(/if they've said it twice and you still hear it differently, say "OK, let's keep going"/);
+    expect(text).toMatch(/ask for the same sentence at most twice in total/);
+    expect(text).toMatch(/correct, natural Japanese that answers the English well, even in other words than yours, it's right/);
   });
 
   it("suggests new words the learner hasn't studied yet", () => {
