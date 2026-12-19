@@ -130,7 +130,7 @@ export function computeLevels(cards: ReadonlyMap<string, Card>, now: Date) {
 
 // A word said in only one conversation may just have been repeated after Yuki, so it counts half.
 // Using it again in another conversation shows it's really theirs.
-const CONVERSATIONS_FOR_FULL_CREDIT = 2;
+export const CONVERSATIONS_FOR_FULL_CREDIT = 2;
 
 /**
  * Per-level vocabulary used aloud in Talk, for the speaking and listening level. `conversations`

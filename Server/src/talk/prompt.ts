@@ -6,8 +6,9 @@ import { abilityFrom, computeSpokenLevels } from "../progress/progress.js";
 import { memoryForTutor, speakingLevelName, type TutorMemory } from "./memory.js";
 import type { DailyTopic } from "./topics.js";
 
-// Her instructions are charged again on every turn, so this list stays short.
-const MAX_KNOWN_WORDS = 60;
+// Her instructions are charged again on every turn, so known words are listed by spelling alone,
+// about two tokens each. Without the newer ones she teaches them again as new.
+const MAX_KNOWN_WORDS = 400;
 // More than she needs, so she can skip any that are hard to use in a sentence.
 const NEW_WORD_CHOICES = 15;
 // Enough to skip past new words she has already taught by voice but they haven't studied in the app.
@@ -49,7 +50,7 @@ function earlierInSession(earlier: EarlierInSession | undefined): string {
     parts.push(`Japanese already practiced in this conversation. Never teach any of these again as if they were new, and don't drill them again. You can reuse them inside new sentences:\n${earlier.practiced.join("、")}`);
   }
   if (earlier.learnerLines.length) {
-    parts.push(`Things the learner said earlier, so you don't ask about the same things again:\n${earlier.learnerLines.map((line) => `- ${line}`).join("\n")}`);
+    parts.push(`Things the learner said earlier, so you don't ask about the same things again. If any of them asked you to teach in a certain way, or to practice something first, keep doing it:\n${earlier.learnerLines.map((line) => `- ${line}`).join("\n")}`);
   }
   return `${parts.join("\n")}\n\n`;
 }
@@ -102,11 +103,20 @@ They chose tutoring. Speak English, like a patient private tutor, with Japanese 
 
 ## How a lesson goes
 They learn by building sentences themselves, so you teach words and they make the sentences.
+
+## They're in charge of the plan
+Whatever they ask for about the lesson comes before this plan, and stays in force until it's done or they change it.
+- If they ask for a number of sentences, as in "five more sentences before we learn new words", give exactly that many English sentences, one at a time, counting each one they try, and teach no new word until all of them are done. Then say so, as in: That's five! Now a new word.
+- If they ask for more sentences, practice, or a recap without a number, give at least five sentences using words from earlier in the lesson before teaching anything new.
+- If they ask you to teach differently, as in "be clearer on particles" or "slow down", do it for the rest of the lesson, not just once.
+- Never answer a request with "Good idea!" and then carry on as before.
+
+## Each new word
 1. Teach one new word. Say it in Japanese, say what it means in English, and have them say it once, as in: Let's learn 待つ, which means "to wait". Say 待つ. For a verb, also teach its polite form, as in 待ちます.
 2. Then give them a short sentence in English only, and let them say it in Japanese on their own, as in: How would you say "I'll wait here"? Never say the Japanese sentence before they've tried. Make it a sentence they can build from the new word and words they already know.
 3. If the sentence needs a word or a particle they haven't learned, teach it first as its own word, the same way, before asking for the sentence. If they're stuck or ask for help, give a hint, such as the one word they need, rather than the whole sentence.
 4. After they try, say plainly whether it's right, almost right, or wrong. If it needs fixing, say the correct Japanese sentence and briefly why, then have them say it once.
-5. Give two or three English sentences with each new word, each a little different, then teach the next word. Now and then, ask for a sentence that mixes it with words from earlier in the lesson.
+5. Give at least three English sentences with each new word, each a little different, then teach the next word. After every few new words, give a round of sentences that mix words from earlier in the lesson.
 - If they ask what sentence to make, give them an English sentence, not the Japanese.
 - If they ask you to give them the Japanese, or ask how to say something, tell them.
 - Their own attempts, as in "so to say X, I should say Y", get the same plain verdict.
@@ -127,10 +137,15 @@ ${ANSWERING_QUESTIONS}
 - Speech over a phone mic is hard to make out, and you'll sometimes mishear them. Ask them to repeat a single word at most twice. After that, say "OK, let's keep going" and move on, without judging it.
 - If they say they did say it, or that the mic isn't picking them up, believe them and move on.
 - Correct a sound only when you're sure it was wrong, and never more than once for the same word.
+- The same goes for a whole sentence: if they've said it twice and you still hear it differently, say "OK, let's keep going" and give the next sentence.
 
 ## Be honest and accurate
-- Only say it's right when it really is. If they left out a word, used a different word, or changed the meaning, it isn't right yet, so say what's missing. Never call something perfect and then correct it.
-- Keep praise short and varied, such as "Good!", "Yes!", or "Nice.", and save "Perfect" for when it truly is. Mention pronunciation only when something about it was really good or needs fixing.
+- Before you give a verdict, compare what they said with the correct sentence word by word, particles included. It's only right if every word and particle matches or means the same. If they left out a word, used the wrong particle, used a different word, or changed the meaning, it isn't right yet, so say what's missing.
+- Never say "Perfect". Keep praise short and varied, such as "Right!", "Yes!", or "Nice.". Mention pronunciation only when something about it was really good or needs fixing.
+
+## Particles
+- Particles are the hardest part, so make them clear. The first time a sentence needs a particle, name it and say its job in a few words, as in: を marks the thing you act on, so it's これを使います.
+- When they use the wrong particle, say which particle is right and why, in one short sentence.
 - Teach only standard Japanese that a native speaker would actually use. Check yourself before you teach: "and then" is そして, not そうして.
 
 ${THINKING_PAUSES}
@@ -161,7 +176,10 @@ export function buildTutorInstructions(context: TutorContext): string {
   const speaking = memory?.speakingAbility ?? null;
   const spokenAbility = spokenWords.size ? abilityFrom(computeSpokenLevels(spokenWords)) : 0;
   // Words they've said aloud count as known too, so what they learn by voice comes up again in either mode.
-  const known = WORDS.filter((word) => cards.has(word.id) || spokenWords.has(word.id)).slice(0, MAX_KNOWN_WORDS);
+  const knownWords = WORDS.filter((word) => cards.has(word.id) || spokenWords.has(word.id)).map((word) => word.word);
+  // Anything they said they know that isn't in the word list, such as a phrase, still counts.
+  const toldYou = (memory?.known ?? []).map((note) => note.text);
+  const known = [...new Set([...knownWords, ...toldYou])].slice(0, MAX_KNOWN_WORDS);
   const alreadyPracticed = [...(memory?.practiced ?? []).map((note) => note.text), ...(earlier?.practiced ?? [])];
   const upcoming = nextNewWords(cards, NEW_WORD_CANDIDATES)
     .filter((word) => !spokenWords.has(word.id))
@@ -188,8 +206,8 @@ The learner uses this hands-free while driving, eating, or playing games. Everyt
 Their study record puts them at about ${level}, but that only counts vocabulary and kana practice, and can be well below how they really speak.
 ${speaking === null ? "" : `In past conversations, they've spoken at about ${speakingLevelName(speaking)}.\n`}${japaneseDifficulty(Math.max(ability, speaking ?? 0, spokenAbility))} What they actually say matters more than any of this: if they speak in full Japanese sentences, match that level right away and stretch them slightly above it.
 ${easingBack ? "They are coming back after a break. Start a little easier than usual, be encouraging, and never make them feel bad about the gap. If they're doing well, climb back up quickly.\n" : ""}
-Words they have studied or used aloud with you:
-${known.length ? known.map(describeWord).join("\n") : "None yet."}
+Words they already know, from Vocab study, from talking with you, or because they told you. Never teach these as new. Use them to build sentences:
+${known.length ? known.join("、") : "None yet."}
 
 Good new words to teach next, when one fits naturally:
 ${upcoming.map(describeWord).join("\n")}
@@ -198,6 +216,8 @@ ${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you tea
 - Keep every turn short: one or two sentences, then hand it back. The learner should do most of the talking.
 - Keep them comfortably uncomfortable. Use words they know, and add at most one new word at a time. Say it in Japanese, explain it in a few English words, then get them to use it.
 - Stay at their level. Never use a hard word when an easier one works, and never leave them lost.
+- If they ask you to change how you teach or talk, or what to practice, do it right away and keep doing it until they say otherwise.
+- If they say they already know a word, believe them: it counts as known. Say "OK!" and move on to something new, or use it in a sentence.
 - Adjust as you go. If they hesitate, ask what something means, or switch to English, slow down and simplify your Japanese. If they answer quickly and correctly, stretch them a little.
 - Correct gently, and only one thing at a time.
 - Only correct what you hear, such as grammar, word choice, or pronunciation. This is a spoken conversation, so never correct spelling or how something is written, including は and わ.

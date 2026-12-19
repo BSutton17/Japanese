@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeSpokenLevels } from "../progress/progress.js";
 import { WORDS } from "../vocab/words.js";
-import { wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
+import { withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
 
 const spelled = (ids: string[]) => ids.map((id) => WORDS.find((word) => word.id === id)!.word);
 
@@ -59,5 +59,38 @@ describe("the words she taught", () => {
       { role: "tutor" as const, text: "今日は何をしましたか?" },
     ];
     expect(wordsTaught(turns)).toEqual(["待つ"]);
+  });
+});
+
+describe("words they say they already know", () => {
+  const taught = (text: string) => ({ role: "tutor" as const, text });
+  const said = (text: string) => ({ role: "learner" as const, text });
+
+  it("takes the word she had just taught", () => {
+    expect(wordsClaimedKnown([taught(`Let's learn 年, which means "year". Say 年.`), said("I already know this word.")])).toEqual(["年"]);
+    expect(wordsClaimedKnown([taught("Now let's learn 水. Say 水."), said("I know that one")])).toEqual(["水"]);
+    expect(wordsClaimedKnown([taught("Let's practice 駅. Say 駅."), said("I've already learned that")])).toEqual(["駅"]);
+  });
+
+  it("prefers the Japanese they named themselves", () => {
+    expect(wordsClaimedKnown([taught("Let's learn 年. Say 年."), said("I already know 水 too")])).toEqual(["水"]);
+  });
+
+  it("skips a line too full of words to tell which one they meant", () => {
+    expect(wordsClaimedKnown([taught("Say 駅で荷物を買います."), said("I already know this")])).toEqual([]);
+  });
+
+  it("ignores everything else", () => {
+    expect(wordsClaimedKnown([taught("Let's learn 年. Say 年."), said("年")])).toEqual([]);
+    expect(wordsClaimedKnown([taught("Let's learn 年. Say 年."), said("I don't know this word")])).toEqual([]);
+  });
+
+  it("counts them in full toward the speaking level, by any spelling", () => {
+    const year = WORDS.find((word) => word.word === "年")!;
+    const really = WORDS.find((word) => word.word === "ほんとう")!;
+    const combined = withKnownWords(new Map([[year.id, 1]]), ["年", "本当", "not a word"], 2);
+    expect(combined.get(year.id)).toBe(2);
+    expect(combined.get(really.id)).toBe(2);
+    expect(combined.size).toBe(2);
   });
 });

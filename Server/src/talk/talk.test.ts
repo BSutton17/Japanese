@@ -102,7 +102,6 @@ describe("tutor instructions", () => {
 
   it("only calls an attempt right when it is, and teaches standard words", () => {
     const text = instructions({ mode: "tutor" });
-    expect(text).toMatch(/Never call something perfect and then correct it/);
     expect(text).toMatch(/"and then" is そして/);
   });
 
@@ -186,19 +185,45 @@ describe("tutor instructions", () => {
 
   it("lists words the learner has studied, and not others", () => {
     const text = instructions({ cards: studied(3) });
-    expect(text).toContain(WORDS[0]!.word);
-    const studiedSection = text.split("Words they have studied or used aloud with you:")[1]!.split("Good new words")[0]!;
-    expect(studiedSection).not.toContain(WORDS[3]!.meanings[0]!);
+    const section = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
+    expect(section.split("、")).toEqual(WORDS.slice(0, 3).map((word) => word.word));
   });
 
   it("says so when nothing has been studied", () => {
-    expect(instructions()).toMatch(/Words they have studied or used aloud with you:\nNone yet\./);
+    expect(instructions()).toMatch(/Use them to build sentences:\nNone yet\./);
   });
 
-  it("caps the word list so the instructions stay small", () => {
+  it("lists known words by spelling alone, capped so the instructions stay small", () => {
     const text = instructions({ cards: studied(1000) });
-    const section = text.split("Words they have studied or used aloud with you:\n")[1]!.split("\n\nGood new words")[0]!;
-    expect(section.split("\n")).toHaveLength(60);
+    const section = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
+    expect(section.split("、")).toHaveLength(400);
+  });
+
+  it("counts words they've said aloud, or told her they know, as known", () => {
+    const spoken = WORDS.find((word) => word.word === "駅")!;
+    const text = instructions({
+      spokenWords: new Map([[spoken.id, 1]]),
+      memory: { ...EMPTY_MEMORY, known: [{ text: "こちらこそ", date: "2026-12-01" }] },
+    });
+    const section = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
+    expect(section.split("、")).toEqual(["駅", "こちらこそ"]);
+  });
+
+  it("follows the learner's requests about the lesson, and keeps following them", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).toMatch(/give exactly that many English sentences, one at a time, counting each one they try, and teach no new word until all of them are done/);
+    expect(text).toMatch(/give at least five sentences using words from earlier in the lesson before teaching anything new/);
+    expect(text).toMatch(/Never answer a request with "Good idea!" and then carry on as before/);
+    expect(instructions()).toMatch(/If they ask you to change how you teach or talk, or what to practice, do it right away and keep doing it/);
+    expect(instructions()).toMatch(/If they say they already know a word, believe them: it counts as known/);
+  });
+
+  it("checks every word and particle before calling it right, and explains particles", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).toMatch(/compare what they said with the correct sentence word by word, particles included/);
+    expect(text).toMatch(/Never say "Perfect"/);
+    expect(text).toMatch(/The first time a sentence needs a particle, name it and say its job/);
+    expect(text).toMatch(/if they've said it twice and you still hear it differently, say "OK, let's keep going"/);
   });
 
   it("suggests new words the learner hasn't studied yet", () => {

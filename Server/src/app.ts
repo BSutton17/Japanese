@@ -12,16 +12,24 @@ import {
 import { KANA, KANA_BY_ID, isScript } from "./kana/data.js";
 import { buildSession as buildKanaSession, buildSummary as buildKanaSummary, findRow, type KanaSelection } from "./kana/session.js";
 import type { KanaStore } from "./kana/store.js";
-import { abilityFrom, buildCalendar, buildProgress, computeSpokenLevels, computeStreak, describeAbility } from "./progress/progress.js";
+import {
+  abilityFrom,
+  buildCalendar,
+  buildProgress,
+  computeSpokenLevels,
+  computeStreak,
+  CONVERSATIONS_FOR_FULL_CREDIT,
+  describeAbility,
+} from "./progress/progress.js";
 import type { ProgressStore } from "./progress/store.js";
 import { applyReview } from "./srs.js";
 import type { AnalysisRequest } from "./talk/analysis.js";
 import type { LiveToken, LiveTokenRequest } from "./talk/live.js";
-import { mergeAnalysis, speakingLevelName, type ConversationAnalysis } from "./talk/memory.js";
+import { mergeAnalysis, speakingLevelName, type ConversationAnalysis, type TutorMemory } from "./talk/memory.js";
 import { MONTHLY_BUDGET_USD, NO_USAGE, isPlan, usageCost, type AiPlan, type TalkUsage } from "./talk/plan.js";
 import { TALK_PROMPTS, buildTutorInstructions, type EarlierInSession, type TalkMode } from "./talk/prompt.js";
 import type { TalkStore, TalkTurn } from "./talk/store.js";
-import { wordsTaught } from "./talk/spoken.js";
+import { withKnownWords, wordsClaimedKnown, wordsTaught } from "./talk/spoken.js";
 import { specialDaysOn, type DailyTopic, type TopicRequest } from "./talk/topics.js";
 import { WORDS_BY_ID, buildSession as buildVocabSession, buildSummary as buildVocabSummary } from "./vocab/session.js";
 import type { VocabStore } from "./vocab/store.js";
@@ -173,10 +181,15 @@ export function createApp({
       const tutorPractice = session.modes?.includes("tutor") ?? false;
       const analysis = await analyzeConversation({ memory, turns: session.turns, plan, tutorPractice });
       const practiced = [...(analysis.practiced ?? []), ...wordsTaught(session.turns)];
-      await talkStore.saveMemory(mergeAnalysis(memory, { ...analysis, practiced }, session.localDate));
+      const alreadyKnown = [...(analysis.alreadyKnown ?? []), ...wordsClaimedKnown(session.turns)];
+      await talkStore.saveMemory(mergeAnalysis(memory, { ...analysis, practiced, alreadyKnown }, session.localDate));
       await talkStore.markLearned([session.id]);
     }
   };
+
+  /** Words said aloud in Talk, plus the ones they told her they already know, which count in full. */
+  const voiceWords = async (memory: TutorMemory) =>
+    withKnownWords(await talkStore.spokenWords(), (memory.known ?? []).map((note) => note.text), CONVERSATIONS_FOR_FULL_CREDIT);
 
   const refreshTopics = async (today: string, plan: AiPlan) => {
     if (!availablePlans()[plan] || (await talkStore.getTopics(today))) return;
@@ -330,12 +343,12 @@ export function createApp({
       return c.json({ error: `You've reached your $${MONTHLY_BUDGET_USD} paid limit for this month. Switch to free in Settings to keep talking.` }, 409);
     }
 
-    const [{ cards, progress }, memory, topics, spokenWords] = await Promise.all([
+    const [{ cards, progress }, memory, topics] = await Promise.all([
       loadVocabProgress(date, now),
       talkStore.getMemory(),
       talkStore.getTopics(date),
-      talkStore.spokenWords(),
     ]);
+    const spokenWords = await voiceWords(memory);
     const level = describeAbility(progress.ability);
     const instructions = buildTutorInstructions({
       mode,
@@ -453,7 +466,7 @@ export function createApp({
       loadVocabProgress(today, now),
       kanaStore.getCards("hiragana"),
       kanaStore.getCards("katakana"),
-      talkStore.spokenWords(),
+      talkStore.getMemory().then(voiceWords),
     ]);
     const speakingLevels = computeSpokenLevels(spokenWords);
     const streak = computeStreak(activity, today);

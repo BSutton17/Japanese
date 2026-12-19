@@ -460,7 +460,7 @@ describe("talk routes", () => {
     const word = WORDS.find((candidate) => candidate.word === "今年")!;
     talk.spoken.set(word.id, 1);
     await post("/talk/token", { mode: "conversation" }, Cookie);
-    const studied = talk.tokenRequests[0]!.instructions.split("used aloud with you:\n")[1]!.split("\n\n")[0]!;
+    const studied = talk.tokenRequests[0]!.instructions.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
     expect(studied).toContain("今年");
   });
 
@@ -679,6 +679,25 @@ describe("tutor memory", () => {
     talk.pending = [session];
     await post("/talk/prepare", { finished: "session-12345" }, Cookie);
     expect(talk.memory.practiced?.map((note) => note.text)).toEqual(["待つ"]);
+  });
+
+  it("counts a word they said they already know toward the speaking level", async () => {
+    const { app, post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    const session = conversation("session-12345", 4, "paid");
+    session.turns.unshift(
+      { role: "tutor", text: `Let's learn 年, which means "year". Say 年.` },
+      { role: "learner", text: "I already know this word." },
+    );
+    talk.pending = [session];
+    await post("/talk/prepare", { finished: "session-12345" }, Cookie);
+    expect(talk.memory.known?.map((note) => note.text)).toEqual(["年"]);
+
+    const report = (await (await app.request("/api/progress", { headers: { Cookie } })).json()) as {
+      speaking: { levels: { level: string; remembered: number }[]; wordsUsed: number };
+    };
+    expect(report.speaking.wordsUsed).toBe(1);
+    expect(report.speaking.levels[0]).toMatchObject({ level: "N5", remembered: 1 });
   });
 
   it("doesn't spend anything on a conversation too short to learn from", async () => {

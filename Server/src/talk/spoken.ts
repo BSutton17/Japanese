@@ -102,3 +102,48 @@ export function wordsTaught(turns: readonly TalkTurn[]): string[] {
   const spelling = new Map(WORDS.map((word) => [word.id, word.word]));
   return wordsIn(text).map((id) => spelling.get(id)!);
 }
+
+// "I already know this word", "I've learned that", "I know it already", and the like.
+const CLAIMS_KNOWN = /\b(?:already\s+(?:know|knew|learned|learnt|studied|practiced|practised|did)|i\s+know\s+(?:this|that|it|these|those)\b|(?:know|learned|learnt)\s+(?:this|that|it)\s+already)/i;
+// Her line can teach a word and give a sentence with it. Past this many words, it isn't clear which one they meant.
+const MAX_WORDS_IN_TAUGHT_LINE = 2;
+
+/**
+ * The words the learner said they already know, in dictionary spelling: any Japanese in their own
+ * line, or else the word she had just taught them. The summary of her notes also looks for these.
+ */
+export function wordsClaimedKnown(turns: readonly TalkTurn[]): string[] {
+  const spelling = new Map(WORDS.map((word) => [word.id, word.word]));
+  const claimed = new Set<string>();
+  turns.forEach((turn, index) => {
+    if (turn.role !== "learner" || !CLAIMS_KNOWN.test(turn.text)) return;
+    let ids = wordsIn(turn.text);
+    if (!ids.length) {
+      const before = turns.slice(0, index).findLast((line) => line.role === "tutor");
+      const taught = before ? wordsIn(before.text) : [];
+      if (taught.length <= MAX_WORDS_IN_TAUGHT_LINE) ids = taught;
+    }
+    for (const id of ids) claimed.add(spelling.get(id)!);
+  });
+  return [...claimed];
+}
+
+/** The id of the word written exactly like this, in any of its spellings or forms. */
+function wordWritten(text: string): string | undefined {
+  cached ??= buildForms();
+  const trimmed = text.trim();
+  return cached.forms.get(trimmed) ?? (wordsIn(trimmed).length === 1 ? wordsIn(trimmed)[0] : undefined);
+}
+
+/**
+ * Adds the words they said they already know to the words they've said aloud, counting each in full,
+ * as if used in enough conversations.
+ */
+export function withKnownWords(spoken: ReadonlyMap<string, number>, known: readonly string[], fullCredit: number): Map<string, number> {
+  const combined = new Map(spoken);
+  for (const text of known) {
+    const id = wordWritten(text);
+    if (id) combined.set(id, Math.max(combined.get(id) ?? 0, fullCredit));
+  }
+  return combined;
+}

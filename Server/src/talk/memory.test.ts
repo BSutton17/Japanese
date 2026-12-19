@@ -187,14 +187,40 @@ describe("remembering what was practiced", () => {
   });
 
   it("caps the list, keeping the most recent", () => {
-    const practiced = Array.from({ length: 70 }, (_, i) => `言葉${i}`);
+    const practiced = Array.from({ length: 200 }, (_, i) => `言葉${i}`);
     const merged = mergeAnalysis(EMPTY_MEMORY, analysis({ practiced }), "2026-11-01");
-    expect(merged.practiced).toHaveLength(50);
-    expect(merged.practiced?.at(-1)?.text).toBe("言葉69");
+    expect(merged.practiced).toHaveLength(150);
+    expect(merged.practiced?.at(-1)?.text).toBe("言葉199");
   });
 
   it("tells her not to teach them as new", () => {
     const text = memoryForTutor({ ...EMPTY_MEMORY, practiced: [{ text: "今年", date: "2026-11-01" }, { text: "目", date: "2026-11-01" }] });
     expect(text).toMatch(/already practiced with you, so don't teach these as new[^\n]*\n今年、目/);
+  });
+});
+
+describe("words they know and how they like to learn", () => {
+  it("keeps every word they said they know, across conversations", () => {
+    const first = mergeAnalysis(EMPTY_MEMORY, analysis({ alreadyKnown: ["年"] }), "2026-12-01");
+    const second = mergeAnalysis(first, analysis({ alreadyKnown: ["水"] }), "2026-12-02");
+    expect(second.known?.map((note) => note.text)).toEqual(["年", "水"]);
+  });
+
+  it("replaces the preferences with the latest list, and keeps them when a reply has none", () => {
+    const first = mergeAnalysis(EMPTY_MEMORY, analysis({ preferences: ["Explain particles clearly"] }), "2026-12-01");
+    expect(mergeAnalysis(first, analysis(), "2026-12-02").preferences?.map((note) => note.text)).toEqual(["Explain particles clearly"]);
+    expect(mergeAnalysis(first, analysis({ preferences: [] }), "2026-12-02").preferences).toEqual([]);
+  });
+
+  it("puts their preferences first in her notes, to keep following", () => {
+    const text = memoryForTutor({ ...EMPTY_MEMORY, preferences: [{ text: "Explain particles clearly", date: "2026-12-01" }] });
+    expect(text).toMatch(/How they've asked to be taught. Keep doing these unless they ask otherwise:\n- Explain particles clearly/);
+  });
+
+  it("accepts a reply with the new lists, and one without them", () => {
+    const base = { speakingLevel: null, summary: "", facts: [], struggles: [], topics: [], followUps: [] };
+    expect(parseAnalysis(JSON.stringify({ ...base, alreadyKnown: ["年"], preferences: ["Slow down"] }))).toMatchObject({ alreadyKnown: ["年"], preferences: ["Slow down"] });
+    expect(parseAnalysis(JSON.stringify(base)).preferences).toBeUndefined();
+    expect(() => parseAnalysis(JSON.stringify({ ...base, alreadyKnown: [5] }))).toThrow();
   });
 });

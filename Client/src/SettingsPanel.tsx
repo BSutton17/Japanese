@@ -101,7 +101,7 @@ function MemorySection() {
   if (failed) return <p className="error" role="alert">Couldn't load what Yuki remembers.</p>;
   if (!memory) return null;
 
-  const notes = [...memory.facts, ...memory.followUps, ...memory.struggles];
+  const notes = [...(memory.preferences ?? []), ...memory.facts, ...memory.followUps, ...memory.struggles];
   const forget = () => {
     if (!confirming) {
       setConfirming(true);

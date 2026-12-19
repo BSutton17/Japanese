@@ -15,6 +15,10 @@ export interface TutorMemory {
   followUps: MemoryNote[];
   /** Japanese they've already practiced, so she moves on to new things. Older notes don't have it. */
   practiced?: MemoryNote[];
+  /** Japanese words they said they already know. They count toward the speaking level. */
+  known?: MemoryNote[];
+  /** How they've asked to be taught, such as "explain particles clearly". */
+  preferences?: MemoryNote[];
 }
 
 export interface ConversationAnalysis {
@@ -26,6 +30,10 @@ export interface ConversationAnalysis {
   followUps: string[];
   /** Only what this conversation practiced. Earlier practice is kept by the merge. */
   practiced?: string[];
+  /** Only the words they said in this conversation that they already know. */
+  alreadyKnown?: string[];
+  /** The complete list, like facts, so one they take back is dropped. */
+  preferences?: string[];
 }
 
 export const EMPTY_MEMORY: TutorMemory = {
@@ -36,13 +44,17 @@ export const EMPTY_MEMORY: TutorMemory = {
   topics: [],
   followUps: [],
   practiced: [],
+  known: [],
+  preferences: [],
 };
 
 const MAX_FACTS = 40;
 const MAX_STRUGGLES = 8;
 const MAX_TOPICS = 12;
 const MAX_FOLLOW_UPS = 6;
-const MAX_PRACTICED = 50;
+const MAX_PRACTICED = 150;
+const MAX_KNOWN = 1000;
+const MAX_PREFERENCES = 10;
 const MAX_PRACTICED_LENGTH = 40;
 const MAX_NOTE_LENGTH = 200;
 // One conversation moves the level only part of the way, because one good or bad day isn't the whole picture.
@@ -70,11 +82,11 @@ function toNotes(existing: readonly MemoryNote[], incoming: readonly string[], l
 }
 
 /** Adds what was just practiced to what was practiced before, with anything practiced again moved to the end. */
-function addPracticed(existing: readonly MemoryNote[], incoming: readonly string[], date: string): MemoryNote[] {
+function addPracticed(existing: readonly MemoryNote[], incoming: readonly string[], date: string, limit = MAX_PRACTICED): MemoryNote[] {
   const fresh = clean(incoming.map((text) => text.slice(0, MAX_PRACTICED_LENGTH)));
   const repeated = new Set(fresh);
   const kept = existing.filter((note) => !repeated.has(note.text));
-  return [...kept, ...fresh.map((text) => ({ text, date }))].slice(-MAX_PRACTICED);
+  return [...kept, ...fresh.map((text) => ({ text, date }))].slice(-limit);
 }
 
 export function mergeAnalysis(memory: TutorMemory, analysis: ConversationAnalysis, date: string): TutorMemory {
@@ -99,6 +111,11 @@ export function mergeAnalysis(memory: TutorMemory, analysis: ConversationAnalysi
     topics: toNotes(memory.topics, analysis.topics, MAX_TOPICS, date),
     followUps: toNotes(memory.followUps, analysis.followUps, MAX_FOLLOW_UPS, date),
     practiced: addPracticed(memory.practiced ?? [], analysis.practiced ?? [], date),
+    known: addPracticed(memory.known ?? [], analysis.alreadyKnown ?? [], date, MAX_KNOWN),
+    // Missing from an older reply means nothing was said about it, so the old list stays.
+    preferences: analysis.preferences
+      ? toNotes(memory.preferences ?? [], analysis.preferences, MAX_PREFERENCES, date)
+      : (memory.preferences ?? []),
   };
 }
 
@@ -118,6 +135,7 @@ function practicedList(notes: readonly MemoryNote[]): string {
 /** The part of her instructions that holds what she remembers, or nothing for a first conversation. */
 export function memoryForTutor(memory: TutorMemory): string {
   const notes = [
+    list("How they've asked to be taught. Keep doing these unless they ask otherwise:", memory.preferences ?? []),
     memory.lastConversation ? `Your last conversation (${memory.lastConversation.date}): ${memory.lastConversation.text}\n` : "",
     list("About them:", memory.facts),
     list("Worth asking how these went:", memory.followUps),

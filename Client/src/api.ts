@@ -146,6 +146,8 @@ export interface TutorMemory {
   facts: MemoryNote[];
   struggles: MemoryNote[];
   followUps: MemoryNote[];
+  /** How they've asked Yuki to teach. Notes from before this was kept don't have it. */
+  preferences?: MemoryNote[];
 }
 
 export class ApiError extends Error {

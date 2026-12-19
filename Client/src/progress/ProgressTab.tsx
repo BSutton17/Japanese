@@ -116,8 +116,9 @@ function SpeakingCard({ report }: { report: ProgressReport }) {
         </div>
       </div>
       <p className="fine-print">
-        From the {wordsUsed.toLocaleString()} {wordsUsed === 1 ? "word" : "words"} you've said in Talk, tutoring included. A word
-        counts half the first time, and fully once you've used it in a second conversation.
+        From the {wordsUsed.toLocaleString()} {wordsUsed === 1 ? "word" : "words"} you've said in Talk, tutoring included, or told
+        Yuki you already know. A word you say counts half the first time, and fully once you've used it in a second
+        conversation. A word you tell her you know counts fully. It's added when the conversation ends.
       </p>
     </div>
   );
