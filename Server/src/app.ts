@@ -197,7 +197,7 @@ export function createApp({
   const voiceWords = async (memory: TutorMemory) => {
     const voice = await talkStore.voiceWords();
     const known = (memory.known ?? []).map((note) => note.text);
-    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught };
+    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught, phrases: voice.phrases };
   };
 
   const refreshTopics = async (today: string, plan: AiPlan) => {
@@ -357,7 +357,7 @@ export function createApp({
       talkStore.getMemory(),
       talkStore.getTopics(date),
     ]);
-    const { spoken: spokenWords, taught: taughtWords } = await voiceWords(memory);
+    const { spoken: spokenWords, taught: taughtWords, phrases: knownPhrases } = await voiceWords(memory);
     const level = describeAbility(progress.ability);
     const instructions = buildTutorInstructions({
       mode,
@@ -372,6 +372,7 @@ export function createApp({
       earlier: parseEarlier(earlier),
       spokenWords,
       taughtWords,
+      knownPhrases,
     });
     try {
       const token = await createLiveToken({ plan, instructions, handle, seedHistory: seedHistory === true });
@@ -455,13 +456,13 @@ export function createApp({
 
   app.get("/talk/memory", async (c) => {
     const memory = await talkStore.getMemory();
-    const { spoken, taught } = await voiceWords(memory);
+    const { spoken, taught, phrases } = await voiceWords(memory);
     const recent = [...taught].sort((a, b) => b[1].localeCompare(a[1])).slice(0, RECENT_WORDS_SHOWN);
     return c.json({
       ...memory,
       // So the learner can check what she'll treat as known, from what's saved.
       wordsFromTalk: {
-        count: new Set([...spoken.keys(), ...taught.keys()]).size,
+        count: new Set([...spoken.keys(), ...taught.keys()]).size + phrases.size,
         recent: recent.map(([id]) => WORD_SPELLING.get(id)).filter(Boolean),
       },
       speakingLevel: memory.speakingAbility === null ? null : speakingLevelName(memory.speakingAbility),

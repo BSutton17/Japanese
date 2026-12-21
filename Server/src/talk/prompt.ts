@@ -42,6 +42,8 @@ export interface TutorContext {
   spokenWords?: ReadonlyMap<string, number>;
   /** The last date she taught or practiced each word with them, by word id, from saved conversations. */
   taughtWords?: ReadonlyMap<string, string>;
+  /** Curriculum phrases outside the word list, such as ただいま, that have come up in saved conversations. */
+  knownPhrases?: ReadonlySet<string>;
 }
 
 export interface EarlierInSession {
@@ -89,6 +91,11 @@ They chose to practice conversation. Hold a real conversation with them in Japan
 - Reply in Japanese, and never answer real conversation with an English reply. A filler like "um, so" or one missing English word doesn't change this, so give them the Japanese word and carry on.
 - React to what they said, then ask something that keeps them talking.
 - Keep it moving. Don't ask about something you've already asked about in this conversation. When a topic winds down, move to a new one, and bring in a new word now and then so they keep learning.
+
+## Making sure they understand you
+- Build what you say from "Words they already know", plus basic grammar such as particles, です, and ます. Their study record can be well ahead of what they understand by ear, so when unsure, use the simpler word.
+- Use at most one word or phrase per reply that isn't on that list, greetings included. Right after your Japanese, say what it means in English in a few words, then go on, as in: お久しぶりです！ "Long time no see!" 元気ですか? A quick English meaning like this is the one English you add.
+- If they say they don't understand, ask what something means, or answer in English because they're lost, tell them in English what you said, give the meaning of each word they missed, then ask again in simpler Japanese. From then on, keep your Japanese at that simpler level.
 
 ## When they make a mistake
 Correct a real mistake, such as wrong grammar, a wrong word or form, or something a Japanese person would misunderstand. Let a tiny slip go if correcting it would only interrupt. Only correct one thing at a time.
@@ -168,16 +175,23 @@ ${THINKING_PAUSES}
 `,
 };
 
-function describeWord(word: Word, meaning = word.meanings[0]): string {
-  const spelling = word.word === word.reading ? word.word : `${word.word} (${word.reading})`;
-  return `${spelling}: ${meaning}`;
+function describeWord(word: Word): string {
+  return describeLesson(lessonWord(word));
+}
+
+function lessonWord(word: Word): LessonWord {
+  return { spelling: word.word, reading: word.reading, meaning: word.meanings[0]!, word };
+}
+
+function describeLesson({ spelling, reading, meaning }: LessonWord): string {
+  return `${spelling === reading ? spelling : `${spelling} (${reading})`}: ${meaning}`;
 }
 
 /** New words in sets of three, as tutoring teaches them. */
 function wordSets(words: readonly LessonWord[]): string {
   const sets: string[] = [];
   for (let index = 0; index < words.length; index += WORDS_PER_SET) {
-    const set = words.slice(index, index + WORDS_PER_SET).map(({ word, meaning }) => `- ${describeWord(word, meaning)}`);
+    const set = words.slice(index, index + WORDS_PER_SET).map((entry) => `- ${describeLesson(entry)}`);
     sets.push(`Set ${sets.length + 1}:\n${set.join("\n")}`);
   }
   return sets.join("\n");
@@ -198,7 +212,7 @@ function japaneseDifficulty(ability: number): string {
 }
 
 export function buildTutorInstructions(context: TutorContext): string {
-  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map() } = context;
+  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map(), knownPhrases = new Set() } = context;
   const speaking = memory?.speakingAbility ?? null;
   const spokenAbility = spokenWords.size ? abilityFrom(computeSpokenLevels(spokenWords)) : 0;
   // Words they've said aloud count as known too, so what they learn by voice comes up again in either mode.
@@ -211,17 +225,19 @@ export function buildTutorInstructions(context: TutorContext): string {
   const knownWords = [...byVoice, ...WORDS.filter(isKnown).map((word) => word.word)];
   // Anything they said they know that isn't in the word list, such as a phrase, still counts.
   const toldYou = (memory?.known ?? []).map((note) => note.text);
-  const known = [...new Set([...knownWords, ...toldYou])].slice(0, MAX_KNOWN_WORDS);
+  const known = [...new Set([...knownWords, ...knownPhrases, ...toldYou])].slice(0, MAX_KNOWN_WORDS);
   const alreadyPracticed = [...(memory?.practiced ?? []).map((note) => note.text), ...(earlier?.practiced ?? [])];
   const isNew = (word: Word) =>
     !isKnown(word) && !toldYou.includes(word.word) && !alreadyPracticed.some((text) => text.includes(word.word));
   // Everyday conversation words first. Past those, every unlocked word is a candidate, so the list
   // never runs short however many they know.
-  const fromCurriculum = CURRICULUM.filter(({ word }) => isNew(word));
-  const inCurriculum = new Set(CURRICULUM.map(({ word }) => word.id));
+  const phraseIsNew = (spelling: string) =>
+    !knownPhrases.has(spelling) && !toldYou.includes(spelling) && !alreadyPracticed.some((text) => text.includes(spelling));
+  const fromCurriculum = CURRICULUM.filter((entry) => (entry.word ? isNew(entry.word) : phraseIsNew(entry.spelling)));
+  const inCurriculum = new Set(CURRICULUM.flatMap(({ word }) => (word ? [word.id] : [])));
   const fromFrequency = nextNewWords(cards, WORDS.length)
     .filter((word) => TEACHABLE.test(word.pos) && !inCurriculum.has(word.id) && isNew(word))
-    .map((word): LessonWord => ({ word, meaning: word.meanings[0]! }));
+    .map(lessonWord);
   const upcoming = [...fromCurriculum, ...fromFrequency].slice(0, NEW_WORD_CHOICES);
   // The words she taught most recently, for review. The commonest few, like これ or する, come up anyway.
   const toReview = [...taughtWords]
@@ -255,7 +271,7 @@ Words they already know, from Vocab study, from talking with you, or because the
 ${known.length ? known.join("、") : "None yet."}
 
 ${mode === "tutor" ? "New words for this lesson, set by set:" : "Good new words to teach next, when one fits naturally:"}
-${mode === "tutor" ? wordSets(upcoming) : upcoming.map(({ word, meaning }) => describeWord(word, meaning)).join("\n")}${toReview.length ? `\n\n${mode === "tutor" ? "Words to review, learned with you recently, newest first. Use these when they ask for a review:" : "Words they've been learning with you recently. Use them in conversation when they fit:"}\n${toReview.map((word) => describeWord(word)).join("\n")}` : ""}
+${mode === "tutor" ? wordSets(upcoming) : upcoming.map(describeLesson).join("\n")}${toReview.length ? `\n\n${mode === "tutor" ? "Words to review, learned with you recently, newest first. Use these when they ask for a review:" : "Words they've been learning with you recently. Use them in conversation when they fit:"}\n${toReview.map(describeWord).join("\n")}` : ""}
 
 ${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you teach
 - Keep every turn short: one or two sentences, then hand it back. The learner should do most of the talking.
@@ -300,7 +316,7 @@ export interface TalkPrompts {
 
 export const TALK_PROMPTS: Record<TalkMode, TalkPrompts> = {
   conversation: {
-    greeting: "(学習者が会話の練習を始めました。日本語で、短く一文であたたかく挨拶して、話しやすい質問を日本語で一つしてください。覚えていることで聞きたいことがあれば、それについて聞いてください。)",
+    greeting: "(学習者が会話の練習を始めました。日本語で、短く一文であたたかく挨拶して、学習者が知っているやさしい言葉だけを使ってください。知らないかもしれない言葉を使ったら、すぐ後に英語でその意味を短く言ってください。話しやすい質問を日本語で一つしてください。覚えていることで聞きたいことがあれば、それについて聞いてください。)",
     quiet: "(アプリからのメモです。学習者の言葉ではありません。学習者がしばらく黙っています。忙しい、または話したくないと言っていたら、何も言わないでください。そうでなければ、今日の話題や覚えていることから、話しやすいことを一つ、短い日本語の一文で話しかけてください。)",
     switched: "(アプリからのメモです。学習者が会話の練習に切り替えました。ここからは日本語で会話してください。今までの話の続きか、新しい話題で、短い日本語の一文で話しかけてください。)",
   },

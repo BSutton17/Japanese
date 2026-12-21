@@ -110,7 +110,7 @@ function setup() {
       const saved = combineRecords(talk.saved.map((session) => ({ date: session.localDate, record: voiceRecord(session.turns) })));
       const said = new Map(talk.spoken);
       for (const [id, count] of saved.said) said.set(id, (said.get(id) ?? 0) + count);
-      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known };
+      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known, phrases: saved.phrases };
     },
   };
   const app = createApp({

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeSpokenLevels } from "../progress/progress.js";
 import { WORDS } from "../vocab/words.js";
-import { combineRecords, voiceRecord, withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
+import { combineRecords, phrasesIn, voiceRecord, withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
 
 const spelled = (ids: string[]) => ids.map((id) => WORDS.find((word) => word.id === id)!.word);
 
@@ -118,5 +118,18 @@ describe("what saved conversations show", () => {
     ]);
     expect(words.said.get(id("駅"))).toBe(2);
     expect(words.taught.get(id("駅"))).toBe("2026-12-18");
+  });
+});
+
+describe("set phrases from the curriculum", () => {
+  it("are found when she teaches them or they say them, but not in her Japanese-only lines", () => {
+    expect(phrasesIn([{ role: "tutor", text: `Let's learn お久しぶり, which means "long time no see".` }])).toEqual(["お久しぶり"]);
+    expect(phrasesIn([{ role: "learner", text: "ただいま！" }])).toEqual(["ただいま"]);
+    expect(phrasesIn([{ role: "tutor", text: "お久しぶりです！元気ですか？" }])).toEqual([]);
+  });
+
+  it("are kept across conversations", () => {
+    const record = voiceRecord([{ role: "learner", text: "いってきます" }]);
+    expect(combineRecords([{ date: "2026-12-20", record }]).phrases).toEqual(new Set(["いってきます"]));
   });
 });

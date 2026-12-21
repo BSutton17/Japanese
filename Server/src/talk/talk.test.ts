@@ -39,6 +39,16 @@ describe("tutor instructions", () => {
     }
   });
 
+  it("keeps conversation to words they know, and explains any new word in English", () => {
+    const text = instructions();
+    expect(text).toMatch(/Build what you say from "Words they already know"/);
+    expect(text).toMatch(/at most one word or phrase per reply that isn't on that list, greetings included/);
+    expect(text).toMatch(/お久しぶりです！ "Long time no see!"/);
+    expect(text).toMatch(/If they say they don't understand[^\n]*tell them in English what you said, give the meaning of each word they missed, then ask again in simpler Japanese/);
+    expect(TALK_PROMPTS.conversation.greeting).toMatch(/やさしい言葉だけ/);
+    expect(instructions({ mode: "tutor" })).not.toMatch(/## Making sure they understand you/);
+  });
+
   it("corrects a conversation mistake in English, asks for another try, then confirms and carries on in Japanese", () => {
     const text = instructions();
     expect(text).toMatch(/Don't carry on the conversation yet. In a few English words, say what to fix and the correct Japanese, then ask them to try saying it again/);
@@ -254,18 +264,19 @@ describe("tutor instructions", () => {
 
   it("teaches everyday conversation words first, three to a set, with their everyday meaning", () => {
     const text = instructions({ mode: "tutor" });
-    expect(offeredWords(text).slice(0, 6)).toEqual(CURRICULUM.slice(0, 6).map(({ word }) => word.word));
-    expect(text).toMatch(/Set 1:\n- 名前 \(なまえ\): name\n- 仕事 \(しごと\): job, work\n- 趣味 \(しゅみ\): hobby\nSet 2:/);
-    expect(text).toMatch(/- 家 \(いえ\): home, house/);
+    expect(offeredWords(text).slice(0, 6)).toEqual(CURRICULUM.slice(0, 6).map(({ spelling }) => spelling));
+    expect(text).toMatch(/Set 1:\n- おはよう: good morning\n- こんばんは: good evening\n- おやすみ: good night\nSet 2:\n- お久しぶり \(おひさしぶり\): long time no see/);
+    expect(text).toMatch(/- 名前 \(なまえ\): name\n- 仕事 \(しごと\): job, work\n- 趣味 \(しゅみ\): hobby/);
     expect(text).not.toMatch(/- 紹介/);
   });
 
   it("skips curriculum words they know, and never runs short once it's used up", () => {
     const known = new Map([
-      ...CURRICULUM.map(({ word }) => [word.id, "2026-12-01"] as const),
+      ...CURRICULUM.flatMap(({ word }) => (word ? [[word.id, "2026-12-01"] as const] : [])),
       ...WORDS.filter((word) => word.level === "N5").slice(0, 300).map((word) => [word.id, "2026-12-01"] as const),
     ]);
-    const text = instructions({ mode: "tutor", taughtWords: known });
+    const knownPhrases = new Set(CURRICULUM.filter(({ word }) => !word).map(({ spelling }) => spelling));
+    const text = instructions({ mode: "tutor", taughtWords: known, knownPhrases });
     const offered = offeredWords(text).map((spelling) => WORDS.find((word) => word.word === spelling)!);
     expect(offered).toHaveLength(24);
     expect(offered.every((word) => !known.has(word.id))).toBe(true);
@@ -275,7 +286,15 @@ describe("tutor instructions", () => {
 
   it("can find every curriculum word in the word list, once each", () => {
     expect(CURRICULUM).toHaveLength(CURRICULUM_SIZE);
-    expect(new Set(CURRICULUM.map(({ word }) => word.id)).size).toBe(CURRICULUM_SIZE);
+    expect(new Set(CURRICULUM.map(({ spelling }) => spelling)).size).toBe(CURRICULUM_SIZE);
+    const ids = CURRICULUM.flatMap(({ word }) => (word ? [word.id] : []));
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("skips a set phrase once it has come up, and lists it as known", () => {
+    const text = instructions({ mode: "tutor", knownPhrases: new Set(["お久しぶり"]) });
+    expect(offeredWords(text)).not.toContain("お久しぶり");
+    expect(text.split("Use them to build sentences:\n")[1]!.split("\n")[0]).toContain("お久しぶり");
   });
 
   it("lists words learned by voice first, so a long Vocab record can't push them off", () => {

@@ -1,10 +1,11 @@
 import { OTHER_FORMS } from "../vocab/forms.js";
+import { CURRICULUM_PHRASES } from "./curriculum.js";
 import type { Word } from "../vocab/types.js";
 import { WORDS } from "../vocab/words.js";
 import type { TalkTurn } from "./store.js";
 
 /** Raise this when matching changes, so conversations already saved are read again. */
-export const SPOKEN_MATCH_VERSION = 2;
+export const SPOKEN_MATCH_VERSION = 3;
 
 // Verbs and adjectives rarely appear in their dictionary form when spoken, so each also matches by the
 // stems its common forms start with: 行き(ます), 行っ(て), 行か(ない), 食べ(ます), 高く, 高かっ(た).
@@ -144,10 +145,18 @@ export interface VoiceRecord {
   said: string[];
   taught: string[];
   known: string[];
+  /** Curriculum phrases that aren't in the word list, such as ただいま, that came up. Version 2 didn't have these. */
+  phrases?: string[];
+}
+
+/** Set phrases from the curriculum that she taught or they said, by their spelling. */
+export function phrasesIn(turns: readonly TalkTurn[]): string[] {
+  const text = turns.filter((turn) => turn.role === "learner" || LATIN.test(turn.text)).map((turn) => turn.text).join("\n");
+  return CURRICULUM_PHRASES.filter((phrase) => text.includes(phrase.spelling) || text.includes(phrase.reading)).map((phrase) => phrase.spelling);
 }
 
 export function voiceRecord(turns: readonly TalkTurn[]): VoiceRecord {
-  return { said: wordsSaid(turns), taught: idsTaught(turns), known: idsClaimedKnown(turns) };
+  return { said: wordsSaid(turns), taught: idsTaught(turns), known: idsClaimedKnown(turns), phrases: phrasesIn(turns) };
 }
 
 /** Everything the saved conversations show about their vocabulary, by word id. */
@@ -158,16 +167,19 @@ export interface VoiceWords {
   taught: Map<string, string>;
   /** Words they told her they already know. */
   known: Set<string>;
+  /** Set phrases from the curriculum that have come up, by spelling. */
+  phrases: Set<string>;
 }
 
-export const NO_VOICE_WORDS: VoiceWords = { said: new Map(), taught: new Map(), known: new Set() };
+export const NO_VOICE_WORDS: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set() };
 
 export function combineRecords(records: readonly { date: string; record: VoiceRecord }[]): VoiceWords {
-  const words: VoiceWords = { said: new Map(), taught: new Map(), known: new Set() };
+  const words: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set() };
   for (const { date, record } of records) {
     for (const id of new Set(record.said)) words.said.set(id, (words.said.get(id) ?? 0) + 1);
     for (const id of record.taught) if ((words.taught.get(id) ?? "") < date) words.taught.set(id, date);
     for (const id of record.known) words.known.add(id);
+    for (const phrase of record.phrases ?? []) words.phrases.add(phrase);
   }
   return words;
 }

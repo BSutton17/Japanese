@@ -8,7 +8,16 @@ import { WORDS } from "../vocab/words.js";
  * first, which are common in Japanese but not what a beginner talks about.
  * Each word is spelled the way it's usually written, and its meaning is the one used in conversation.
  */
-const SETS: readonly (readonly [string, string])[][] = [
+// A phrase that isn't in the word list carries its reading as a third part.
+const SETS: readonly (readonly [string, string, string?])[][] = [
+  // Greetings and set phrases first, so everyday conversation can start with them.
+  [["おはよう", "good morning"], ["こんばんは", "good evening"], ["おやすみ", "good night"]],
+  [["お久しぶり", "long time no see, as in お久しぶりです", "おひさしぶり"], ["元気", "well, as in 元気ですか (how are you?)"], ["大丈夫", "OK, all right"]],
+  [["はじめまして", "nice to meet you"], ["よろしく", "please treat me well, as in よろしくお願いします"], ["またね", "see you", "またね"]],
+  [["いってきます", "I'm off (leaving home)", "いってきます"], ["ただいま", "I'm home", "ただいま"], ["お帰り", "welcome home (おかえり)"]],
+  [["いただきます", "said before eating"], ["ごちそうさま", "thanks for the meal"], ["お疲れ様", "thanks for your hard work, good work", "おつかれさま"]],
+  [["そうですね", "that's right, let me see", "そうですね"], ["なるほど", "I see"], ["すごい", "amazing"]],
+  [["もちろん", "of course"], ["ほんとう", "really, as in 本当ですか (really?)"], ["楽しみ", "looking forward to it"]],
   [["名前", "name"], ["仕事", "job, work"], ["趣味", "hobby"]],
   [["好き", "liked, to like"], ["行く", "to go"], ["来る", "to come"]],
   [["食べる", "to eat"], ["飲む", "to drink"], ["おいしい", "delicious"]],
@@ -28,7 +37,7 @@ const SETS: readonly (readonly [string, string])[][] = [
   [["大きい", "big"], ["小さい", "small"], ["新しい", "new"]],
   [["休む", "to rest, to take a day off"], ["遊ぶ", "to hang out, to play"], ["帰る", "to go home"]],
   [["勉強", "studying, as in 勉強する"], ["練習", "practice, as in 練習する"], ["分かる", "to understand"]],
-  [["元気", "well, energetic"], ["疲れる", "to get tired"], ["大好き", "really like, love"]],
+  [["嬉しい", "happy, glad"], ["疲れる", "to get tired"], ["大好き", "really like, love"]],
   [["お父さん", "father"], ["お母さん", "mother"], ["子供", "child"]],
   [["旅行", "trip, as in 旅行する"], ["電車", "train"], ["車", "car"]],
   [["今週", "this week"], ["来週", "next week"], ["先週", "last week"]],
@@ -52,8 +61,12 @@ const SETS: readonly (readonly [string, string])[][] = [
 ];
 
 export interface LessonWord {
-  word: Word;
+  /** How it's taught and written. */
+  spelling: string;
+  reading: string;
   meaning: string;
+  /** The word list's entry. A set phrase like ただいま isn't in it. */
+  word?: Word;
 }
 
 function find(spelling: string): Word | undefined {
@@ -64,10 +77,17 @@ function find(spelling: string): Word | undefined {
   );
 }
 
-/** Every curriculum word, in teaching order. A spelling missing from the word list is a mistake, caught by tests. */
-export const CURRICULUM: readonly LessonWord[] = SETS.flat().flatMap(([spelling, meaning]) => {
+/**
+ * Every curriculum word and phrase, in teaching order. A spelling with no reading that's missing from
+ * the word list is a mistake, so it's left out here and caught by tests.
+ */
+export const CURRICULUM: readonly LessonWord[] = SETS.flat().flatMap(([spelling, meaning, reading]) => {
+  if (reading) return [{ spelling, reading, meaning }];
   const word = find(spelling);
-  return word ? [{ word, meaning }] : [];
+  return word ? [{ spelling, reading: word.reading, meaning, word }] : [];
 });
 
 export const CURRICULUM_SIZE = SETS.flat().length;
+
+/** The set phrases that aren't in the word list, so whether they've been learned is tracked by spelling. */
+export const CURRICULUM_PHRASES = CURRICULUM.filter((entry) => !entry.word);
