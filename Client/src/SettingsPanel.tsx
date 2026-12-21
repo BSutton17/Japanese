@@ -117,12 +117,18 @@ function MemorySection() {
   return (
     <section className="setting-section">
       <strong>What Yuki remembers</strong>
-      {notes.length === 0 && !memory.lastConversation && !memory.speakingLevel ? (
+      {notes.length === 0 && !memory.lastConversation && !memory.speakingLevel && !memory.wordsFromTalk?.count ? (
         <p className="fine-print">Nothing yet. She takes notes after each conversation.</p>
       ) : (
         <>
           {memory.speakingLevel && <p className="fine-print">She thinks you speak at about {memory.speakingLevel}.</p>}
           {memory.lastConversation && <p className="fine-print">Last time: {memory.lastConversation.text}</p>}
+          {memory.wordsFromTalk && memory.wordsFromTalk.count > 0 && (
+            <p className="fine-print">
+              She knows you've met {memory.wordsFromTalk.count.toLocaleString()} words by talking, and won't teach them as new.
+              Most recent: {memory.wordsFromTalk.recent.join("、")}
+            </p>
+          )}
           {notes.length > 0 && (
             <ul className="memory-list">
               {notes.map((note) => <li key={note.text}>{note.text}</li>)}

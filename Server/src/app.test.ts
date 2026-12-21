@@ -493,6 +493,19 @@ describe("talk routes", () => {
     expect(talk.memory).toBe(EMPTY_MEMORY);
   });
 
+  it("show which words from talking she'll treat as known, newest first", async () => {
+    const { app, signIn, talk } = setup();
+    const Cookie = await signIn();
+    const id = (spelling: string) => WORDS.find((word) => word.word === spelling)!.id;
+    talk.taught.set(id("駅"), "2026-12-01");
+    talk.taught.set(id("図書館"), "2026-12-18");
+    talk.spoken.set(id("水"), 1);
+    const memory = (await (await app.request("/api/talk/memory", { headers: { Cookie } })).json()) as {
+      wordsFromTalk: { count: number; recent: string[] };
+    };
+    expect(memory.wordsFromTalk).toEqual({ count: 3, recent: ["図書館", "駅"] });
+  });
+
   it("reject an unknown mode", async () => {
     const { post, signIn, talk } = setup();
     const Cookie = await signIn();

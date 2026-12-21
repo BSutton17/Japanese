@@ -119,7 +119,7 @@ describe("tutor instructions", () => {
     const taught = before.split("\n")[0]!.split(/[ :]/)[0]!;
     const after = instructions({ earlier: { practiced: [taught], learnerLines: [] } }).split("when one fits naturally:\n")[1]!.split("\n\n#")[0]!;
     expect(after.split("\n").some((line) => line.startsWith(`${taught}:`) || line.startsWith(`${taught} (`))).toBe(false);
-    expect(after.split("\n")).toHaveLength(15);
+    expect(after.split("\n")).toHaveLength(25);
     const remembered = instructions({ memory: { ...EMPTY_MEMORY, practiced: [{ text: taught, date: "2026-11-01" }] } });
     expect(remembered.split("when one fits naturally:\n")[1]!.split("\n")[0]).not.toMatch(new RegExp(`^${taught}[ :]`));
   });
@@ -239,7 +239,26 @@ describe("tutor instructions", () => {
     expect(text).toMatch(/never stop the lesson for a review round/);
     expect(text).not.toMatch(/about every other time, do a review round/);
     expect(text).toMatch(/Every sentence must be something a person would really say in daily life/);
-    expect(text).toMatch(/Teach the words in "New words for this lesson", in order/);
+    expect(text).toMatch(/Teach only words from "New words for this lesson", in order/);
+  });
+
+  it("never runs short of new words, however many they know, and only offers ones that can be taught alone", () => {
+    const known = new Map(WORDS.filter((word) => word.level === "N5").slice(0, 300).map((word) => [word.id, "2026-12-01"]));
+    const text = instructions({ mode: "tutor", taughtWords: known });
+    const lines = text.split("New words for this lesson, in order:\n")[1]!.split("\n\n")[0]!.split("\n");
+    expect(lines).toHaveLength(25);
+    const offered = lines.map((line) => WORDS.find((word) => line.startsWith(`${word.word}:`) || line.startsWith(`${word.word} (`))!);
+    expect(offered.every((word) => !known.has(word.id))).toBe(true);
+    expect(offered.every((word) => /^(?:n|v|adj|adv)/.test(word.pos))).toBe(true);
+    expect(text).toMatch(/Teach only words from "New words for this lesson", in order/);
+  });
+
+  it("lists words learned by voice first, so a long Vocab record can't push them off", () => {
+    const library = WORDS.find((word) => word.word === "図書館")!;
+    const text = instructions({ cards: studied(1000), taughtWords: new Map([[library.id, "2026-12-18"]]) });
+    const known = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!.split("、");
+    expect(known[0]).toBe("図書館");
+    expect(known).toHaveLength(400);
   });
 
   it("follows the learner's requests about the lesson, and keeps following them", () => {
@@ -265,7 +284,7 @@ describe("tutor instructions", () => {
     const section = text.split("when one fits naturally:\n")[1]!.split("\n\n#")[0]!;
     const lines = section.split("\n");
     expect(lines.some((line) => line.startsWith(`${WORDS[0]!.word}:`))).toBe(false);
-    expect(lines).toHaveLength(15);
+    expect(lines).toHaveLength(25);
   });
 
   it("only mentions a comeback after a break", () => {

@@ -29,6 +29,7 @@ import { mergeAnalysis, speakingLevelName, type ConversationAnalysis, type Tutor
 import { MONTHLY_BUDGET_USD, NO_USAGE, isPlan, usageCost, type AiPlan, type TalkUsage } from "./talk/plan.js";
 import { TALK_PROMPTS, buildTutorInstructions, type EarlierInSession, type TalkMode } from "./talk/prompt.js";
 import type { TalkStore, TalkTurn } from "./talk/store.js";
+import { WORDS } from "./vocab/words.js";
 import { withKnownWords, wordsClaimedKnown, wordsTaught } from "./talk/spoken.js";
 import { specialDaysOn, type DailyTopic, type TopicRequest } from "./talk/topics.js";
 import { WORDS_BY_ID, buildSession as buildVocabSession, buildSummary as buildVocabSummary } from "./vocab/session.js";
@@ -50,6 +51,8 @@ const LOCAL_DATE = /^\d{4}-\d{2}-\d{2}$/;
 const SESSION_ID = /^[\w-]{8,64}$/;
 const MAX_HANDLE_LENGTH = 4096;
 const MAX_TURNS = 3000;
+const RECENT_WORDS_SHOWN = 20;
+const WORD_SPELLING = new Map(WORDS.map((word) => [word.id, word.word]));
 const MAX_TURN_LENGTH = 5000;
 // What a new connection is told about earlier in the conversation. Kept small, because her
 // instructions are charged again on every turn.
@@ -452,8 +455,15 @@ export function createApp({
 
   app.get("/talk/memory", async (c) => {
     const memory = await talkStore.getMemory();
+    const { spoken, taught } = await voiceWords(memory);
+    const recent = [...taught].sort((a, b) => b[1].localeCompare(a[1])).slice(0, RECENT_WORDS_SHOWN);
     return c.json({
       ...memory,
+      // So the learner can check what she'll treat as known, from what's saved.
+      wordsFromTalk: {
+        count: new Set([...spoken.keys(), ...taught.keys()]).size,
+        recent: recent.map(([id]) => WORD_SPELLING.get(id)).filter(Boolean),
+      },
       speakingLevel: memory.speakingAbility === null ? null : speakingLevelName(memory.speakingAbility),
     });
   });

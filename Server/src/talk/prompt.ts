@@ -10,12 +10,13 @@ import type { DailyTopic } from "./topics.js";
 // about two tokens each. Without the newer ones she teaches them again as new.
 const MAX_KNOWN_WORDS = 400;
 const REVIEW_WORDS = 15;
+// Words that make sense taught on their own: things, actions, and describing words. Particles, pronouns,
+// prefixes and the like are left out, since she skipped them and then chose words they already knew.
+const TEACHABLE = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-na|adj-no|adv)$/;
 const REVIEW_MIN_RANK = 40;
 const WORD_BY_ID = new Map(WORDS.map((word) => [word.id, word]));
 // More than she needs, so she can skip any that are hard to use in a sentence.
-const NEW_WORD_CHOICES = 15;
-// Enough to skip past new words she has already taught by voice but they haven't studied in the app.
-const NEW_WORD_CANDIDATES = 60;
+const NEW_WORD_CHOICES = 25;
 
 export type TalkMode = "conversation" | "tutor";
 
@@ -139,7 +140,7 @@ ${ANSWERING_QUESTIONS}
 - Every word you teach must be new to them. Never teach anything again that's in "Words they already know", that was practiced earlier in this conversation, or that's in "Words to review". Those are for building sentences, not for teaching again.
 - A sentence can use any of those known words alongside the new ones.
 - Teach simple, concrete, everyday words they can use in sentences straight away: things, places, people, actions, and describing words, such as 箱, 駅, 友達, 待つ, 買う, or 高い. Skip abstract or grammatical words that are hard to use alone, such as 訳, 場合, など, or 中々, and words every beginner already knows, such as ありがとう, はい, or ください.
-- Teach the words in "New words for this lesson", in order. Skip one only if it's hard to use in an everyday sentence or they say they know it. Only when those run out, choose another common everyday word they haven't met.
+- Teach only words from "New words for this lesson", in order. The app has already taken out every word they know, so a word that isn't on that list may well be one they know. Skip a listed word only if it's hard to use in an everyday sentence or they say they know it. Teach a word that isn't listed only when they ask for it, or when a sentence they're trying to say needs it.
 - When they ask to use words they already know, or words from an earlier day, use "Words to review".
 - Teach each word with the meaning and spelling people really use: "to give" is あげる, not 上げる.
 - Keep to a theme for a while, such as shopping, food, travel, home, or plans, so the sentences connect, then move on to a new one.
@@ -190,12 +191,19 @@ export function buildTutorInstructions(context: TutorContext): string {
   const spokenAbility = spokenWords.size ? abilityFrom(computeSpokenLevels(spokenWords)) : 0;
   // Words they've said aloud count as known too, so what they learn by voice comes up again in either mode.
   const isKnown = (word: Word) => cards.has(word.id) || spokenWords.has(word.id) || taughtWords.has(word.id);
-  const knownWords = WORDS.filter(isKnown).map((word) => word.word);
+  // Words learned by voice come first, newest first, so a long Vocab record can't push them off the list.
+  const byVoice = [...taughtWords]
+    .sort((a, b) => b[1].localeCompare(a[1]))
+    .map(([id]) => WORD_BY_ID.get(id)?.word)
+    .filter((word): word is string => Boolean(word));
+  const knownWords = [...byVoice, ...WORDS.filter(isKnown).map((word) => word.word)];
   // Anything they said they know that isn't in the word list, such as a phrase, still counts.
   const toldYou = (memory?.known ?? []).map((note) => note.text);
   const known = [...new Set([...knownWords, ...toldYou])].slice(0, MAX_KNOWN_WORDS);
   const alreadyPracticed = [...(memory?.practiced ?? []).map((note) => note.text), ...(earlier?.practiced ?? [])];
-  const upcoming = nextNewWords(cards, NEW_WORD_CANDIDATES)
+  // Every unlocked word is a candidate, so the list never runs short however many they know.
+  const upcoming = nextNewWords(cards, WORDS.length)
+    .filter((word) => TEACHABLE.test(word.pos))
     .filter((word) => !isKnown(word) && !toldYou.includes(word.word))
     .filter((word) => !alreadyPracticed.some((text) => text.includes(word.word)))
     .slice(0, NEW_WORD_CHOICES);

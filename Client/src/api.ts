@@ -148,6 +148,8 @@ export interface TutorMemory {
   followUps: MemoryNote[];
   /** How they've asked Yuki to teach. Notes from before this was kept don't have it. */
   preferences?: MemoryNote[];
+  /** Words learned by talking, which she treats as known, with the most recently taught first. */
+  wordsFromTalk?: { count: number; recent: string[] };
 }
 
 export class ApiError extends Error {
