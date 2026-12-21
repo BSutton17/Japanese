@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeSpokenLevels } from "../progress/progress.js";
 import { WORDS } from "../vocab/words.js";
-import { combineRecords, phrasesIn, voiceRecord, withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
+import { combineRecords, idsHeard, phrasesIn, voiceRecord, withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
 
 const spelled = (ids: string[]) => ids.map((id) => WORDS.find((word) => word.id === id)!.word);
 
@@ -131,5 +131,25 @@ describe("set phrases from the curriculum", () => {
   it("are kept across conversations", () => {
     const record = voiceRecord([{ role: "learner", text: "いってきます" }]);
     expect(combineRecords([{ date: "2026-12-20", record }]).phrases).toEqual(new Set(["いってきます"]));
+  });
+});
+
+describe("words she said in conversation", () => {
+  it("come from her all-Japanese lines, not her teaching ones", () => {
+    const id = (spelling: string) => WORDS.find((word) => word.word === spelling)!.id;
+    const heard = idsHeard([
+      { role: "tutor", text: "週末は何をしましたか？映画を見ましたか？" },
+      { role: "tutor", text: `Let's learn 駅, which means "station".` },
+      { role: "learner", text: "時々" },
+    ]);
+    expect(heard).toContain(id("映画"));
+    expect(heard).not.toContain(id("駅"));
+    expect(heard).not.toContain(id("時々"));
+  });
+
+  it("count the conversations each was heard in", () => {
+    const record = voiceRecord([{ role: "tutor", text: "映画が好きですか？映画！" }]);
+    const id = WORDS.find((word) => word.word === "映画")!.id;
+    expect(combineRecords([{ date: "2026-12-01", record }, { date: "2026-12-02", record }]).heard.get(id)).toBe(2);
   });
 });

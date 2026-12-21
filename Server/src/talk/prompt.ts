@@ -11,6 +11,11 @@ import type { DailyTopic } from "./topics.js";
 // about two tokens each. Without the newer ones she teaches them again as new.
 const MAX_KNOWN_WORDS = 400;
 const REVIEW_WORDS = 15;
+// At most this many sets' worth of words from conversation lead each lesson, so the curriculum still moves.
+const MAX_FROM_CONVERSATION = 9;
+const LEVEL_ORDER = ["N5", "N4", "N3", "N2", "N1"];
+// Words heard in conversation can also be set phrases and greetings.
+const HEARD_TEACHABLE = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-ix|adj-na|adj-no|adv|exp|int)$/;
 // Words that make sense taught on their own: things, actions, and describing words. Particles, pronouns,
 // prefixes and the like are left out, since she skipped them and then chose words they already knew.
 const TEACHABLE = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-na|adj-no|adv)$/;
@@ -44,6 +49,8 @@ export interface TutorContext {
   taughtWords?: ReadonlyMap<string, string>;
   /** Curriculum phrases outside the word list, such as ただいま, that have come up in saved conversations. */
   knownPhrases?: ReadonlySet<string>;
+  /** How many conversations she said each word to them in Japanese, by word id. */
+  heardWords?: ReadonlyMap<string, number>;
 }
 
 export interface EarlierInSession {
@@ -94,7 +101,9 @@ They chose to practice conversation. Hold a real conversation with them in Japan
 
 ## Making sure they understand you
 - Build what you say from "Words they already know", plus basic grammar such as particles, です, and ます. Their study record can be well ahead of what they understand by ear, so when unsure, use the simpler word.
-- Use at most one word or phrase per reply that isn't on that list, greetings included. Right after your Japanese, say what it means in English in a few words, then go on, as in: お久しぶりです！ "Long time no see!" 元気ですか? A quick English meaning like this is the one English you add.
+- Lean on "Words they've been learning with you recently": those are what tutoring just taught them, and using them in conversation is how they stick.
+- When you need a new word, choose one from "Good new words to teach next", which is what tutoring teaches next.
+- Use at most one word or phrase per reply that isn't in "Words they already know", greetings included. Right after your Japanese, say what it means in English in a few words, then go on, as in: お久しぶりです！ "Long time no see!" 元気ですか? A quick English meaning like this is the one English you add.
 - If they say they don't understand, ask what something means, or answer in English because they're lost, tell them in English what you said, give the meaning of each word they missed, then ask again in simpler Japanese. From then on, keep your Japanese at that simpler level.
 
 ## When they make a mistake
@@ -134,6 +143,7 @@ A lesson repeats two steps: teach a small set of new words, then practice them i
 - If a sentence needs a word or a particle they haven't learned, teach it first as its own word, the same way, before asking for the sentence. If they're stuck or ask for help, give a hint, such as the one word they need, rather than the whole sentence.
 - After they try, say plainly whether it's right, almost right, or wrong. If it needs fixing, say the correct Japanese sentence and briefly why, then have them say it once.
 - Only do a review when they ask for one, as in "let's review" or "let's use the words from yesterday". Then use "Words to review" and earlier words from this lesson, for as many sentences as they ask, or five if they don't say. Otherwise, never stop the lesson for a review round.
+- Make sentences about their own life when you can, from what you remember about them, such as their job, hobbies, family, and plans, so they're ready to say them in conversation.
 - Vary the sentences. Don't keep swapping one place or thing into the same pattern, as in "I drink water at the station", then "at home", then "at the library". Change the verb, the person, the question, or the tense.
 - Every sentence must be something a person would really say in daily life. Never "I'll buy a car at the station" or "I'll buy an apple at the library".
 - Build each sentence only from words they know and the word being practiced. Use the simplest grammar that works: "It's necessary to understand" is 分かることが必要です, never a harder word like 理解.
@@ -149,6 +159,7 @@ ${ANSWERING_QUESTIONS}
 - Every word you teach must be new to them. Never teach anything again that's in "Words they already know", that was practiced earlier in this conversation, or that's in "Words to review". Those are for building sentences, not for teaching again.
 - A sentence can use any of those known words alongside the new ones.
 - Teach simple, concrete, everyday words they can use in sentences straight away: things, places, people, actions, and describing words, such as 箱, 駅, 友達, 待つ, 買う, or 高い. Skip abstract or grammatical words that are hard to use alone, such as 訳, 場合, など, or 中々, and words every beginner already knows, such as ありがとう, はい, or ください.
+- Words marked "came up in conversation" are ones you've said to them in conversation practice that they don't know yet. Teaching them first helps them follow you there, so when you teach one, say so in a few words, as in: You've heard this one in our conversations.
 - Teach only words from "New words for this lesson", set by set, in order, with the meaning given there. These are words for everyday conversation, chosen for them, and the app has already taken out every word they know, so a word that isn't on that list may well be one they know. Skip a listed word only if they say they know it. Teach a word that isn't listed only when they ask for it, or when a sentence they're trying to say needs it.
 - When they ask to use words they already know, or words from an earlier day, use "Words to review".
 - Teach each word with the meaning and spelling people really use: "to give" is あげる, not 上げる.
@@ -212,7 +223,7 @@ function japaneseDifficulty(ability: number): string {
 }
 
 export function buildTutorInstructions(context: TutorContext): string {
-  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map(), knownPhrases = new Set() } = context;
+  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map(), knownPhrases = new Set(), heardWords = new Map() } = context;
   const speaking = memory?.speakingAbility ?? null;
   const spokenAbility = spokenWords.size ? abilityFrom(computeSpokenLevels(spokenWords)) : 0;
   // Words they've said aloud count as known too, so what they learn by voice comes up again in either mode.
@@ -233,12 +244,26 @@ export function buildTutorInstructions(context: TutorContext): string {
   // never runs short however many they know.
   const phraseIsNew = (spelling: string) =>
     !knownPhrases.has(spelling) && !toldYou.includes(spelling) && !alreadyPracticed.some((text) => text.includes(spelling));
+  // Words she has used in conversation practice that they don't know yet come first, so tutoring
+  // prepares them for what they'll hear. Only up to a level past theirs, since harder ones were her slip.
+  const levelLimit = Math.floor(Math.max(ability, speaking ?? 0)) + 1;
+  const fromConversation = [...heardWords]
+    .map(([id, conversations]) => ({ word: WORD_BY_ID.get(id), conversations }))
+    .filter((entry): entry is { word: Word; conversations: number } => Boolean(entry.word))
+    .filter(({ word }) => HEARD_TEACHABLE.test(word.pos) && LEVEL_ORDER.indexOf(word.level) <= levelLimit && isNew(word))
+    .sort((a, b) => b.conversations - a.conversations || a.word.rank - b.word.rank)
+    .slice(0, MAX_FROM_CONVERSATION)
+    .map(({ word }) => ({ ...lessonWord(word), meaning: `${word.meanings[0]!} (came up in conversation)` }));
   const fromCurriculum = CURRICULUM.filter((entry) => (entry.word ? isNew(entry.word) : phraseIsNew(entry.spelling)));
-  const inCurriculum = new Set(CURRICULUM.flatMap(({ word }) => (word ? [word.id] : [])));
+  const inCurriculum = new Set([
+    ...CURRICULUM.flatMap(({ word }) => (word ? [word.id] : [])),
+    ...fromConversation.map(({ word }) => word!.id),
+  ]);
   const fromFrequency = nextNewWords(cards, WORDS.length)
     .filter((word) => TEACHABLE.test(word.pos) && !inCurriculum.has(word.id) && isNew(word))
     .map(lessonWord);
-  const upcoming = [...fromCurriculum, ...fromFrequency].slice(0, NEW_WORD_CHOICES);
+  const fromCurriculumOnly = fromCurriculum.filter(({ word }) => !word || !fromConversation.some((heard) => heard.word!.id === word.id));
+  const upcoming = [...fromConversation, ...fromCurriculumOnly, ...fromFrequency].slice(0, NEW_WORD_CHOICES);
   // The words she taught most recently, for review. The commonest few, like これ or する, come up anyway.
   const toReview = [...taughtWords]
     .map(([id, date]) => ({ word: WORD_BY_ID.get(id), date }))

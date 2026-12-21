@@ -42,7 +42,7 @@ describe("tutor instructions", () => {
   it("keeps conversation to words they know, and explains any new word in English", () => {
     const text = instructions();
     expect(text).toMatch(/Build what you say from "Words they already know"/);
-    expect(text).toMatch(/at most one word or phrase per reply that isn't on that list, greetings included/);
+    expect(text).toMatch(/at most one word or phrase per reply that isn't in "Words they already know", greetings included/);
     expect(text).toMatch(/お久しぶりです！ "Long time no see!"/);
     expect(text).toMatch(/If they say they don't understand[^\n]*tell them in English what you said, give the meaning of each word they missed, then ask again in simpler Japanese/);
     expect(TALK_PROMPTS.conversation.greeting).toMatch(/やさしい言葉だけ/);
@@ -282,6 +282,33 @@ describe("tutor instructions", () => {
     expect(offered.every((word) => !known.has(word.id))).toBe(true);
     expect(offered.every((word) => /^(?:n|v|adj|adv)/.test(word.pos))).toBe(true);
     expect(text).toMatch(/Teach only words from "New words for this lesson", set by set, in order/);
+  });
+
+  it("teaches words she has used in conversation first, most heard first, within reach of their level", () => {
+    const station = WORDS.find((word) => word.word === "駅")!;
+    const hard = WORDS.find((word) => word.level === "N1" && word.pos === "n")!;
+    const particle = WORDS.find((word) => word.pos === "prt")!;
+    const known = WORDS.find((word) => word.word === "映画")!;
+    const sometimes = WORDS.find((word) => word.word === "時々")!;
+    const heardWords = new Map([
+      [sometimes.id, 1],
+      [station.id, 3],
+      [hard.id, 5],
+      [particle.id, 5],
+      [known.id, 5],
+    ]);
+    const text = instructions({ mode: "tutor", heardWords, taughtWords: new Map([[known.id, "2026-12-01"]]) });
+    expect(offeredWords(text).slice(0, 3)).toEqual(["駅", "時々", CURRICULUM[0]!.spelling]);
+    expect(text).toMatch(/- 駅 \(えき\): [^\n]*\(came up in conversation\)/);
+    expect(offeredWords(text)).not.toContain(hard.word);
+    expect(text).toMatch(/You've heard this one in our conversations/);
+    expect(text).toMatch(/Make sentences about their own life/);
+  });
+
+  it("has conversation use what tutoring just taught, and pick new words from what it teaches next", () => {
+    const text = instructions();
+    expect(text).toMatch(/Lean on "Words they've been learning with you recently"/);
+    expect(text).toMatch(/When you need a new word, choose one from "Good new words to teach next", which is what tutoring teaches next/);
   });
 
   it("can find every curriculum word in the word list, once each", () => {

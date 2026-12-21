@@ -110,7 +110,7 @@ function setup() {
       const saved = combineRecords(talk.saved.map((session) => ({ date: session.localDate, record: voiceRecord(session.turns) })));
       const said = new Map(talk.spoken);
       for (const [id, count] of saved.said) said.set(id, (said.get(id) ?? 0) + count);
-      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known, phrases: saved.phrases };
+      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known, phrases: saved.phrases, heard: saved.heard };
     },
   };
   const app = createApp({
@@ -504,6 +504,18 @@ describe("talk routes", () => {
       wordsFromTalk: { count: number; recent: string[] };
     };
     expect(memory.wordsFromTalk).toEqual({ count: 3, recent: ["図書館", "駅"] });
+  });
+
+  it("teach first, in tutoring, the words she used in a saved conversation", async () => {
+    const { app, post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    await app.request("/api/talk/sessions/session-12345", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie },
+      body: JSON.stringify({ ...session, turns: [{ role: "tutor", text: "昨日、映画を見ましたか？" }, { role: "learner", text: "えっと" }] }),
+    });
+    await post("/talk/token", { mode: "tutor" }, Cookie);
+    expect(talk.tokenRequests[0]!.instructions).toMatch(/Set 1:\n- [^\n]*\(came up in conversation\)/);
   });
 
   it("reject an unknown mode", async () => {
