@@ -489,7 +489,7 @@ describe("talk routes", () => {
     await post("/talk/token", { mode: "tutor" }, Cookie);
     const instructions = talk.tokenRequests[0]!.instructions;
     expect(instructions.split("Use them to build sentences:\n")[1]!.split("\n")[0]).toContain("図書館");
-    expect(instructions).toMatch(/Bring these back in review rounds:\n図書館/);
+    expect(instructions).toMatch(/Use these when they ask for a review:\n図書館/);
     expect(talk.memory).toBe(EMPTY_MEMORY);
   });
 

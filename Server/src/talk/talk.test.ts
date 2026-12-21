@@ -84,7 +84,7 @@ describe("tutor instructions", () => {
   it("teaches the words, then lets them build sentences from English on their own", () => {
     const text = instructions({ mode: "tutor" });
     expect(text).toMatch(/you teach words and they make the sentences/);
-    expect(text).toMatch(/give them a short sentence in English only, and let them say it in Japanese on their own/);
+    expect(text).toMatch(/sentences in English only, one at a time, and let them say each in Japanese on their own/);
     expect(text).toMatch(/Never say the Japanese sentence before they've tried/);
     expect(text).toMatch(/give a hint, such as the one word they need, rather than the whole sentence/);
     expect(text).toMatch(/If they ask what sentence to make, give them an English sentence, not the Japanese/);
@@ -222,17 +222,22 @@ describe("tutor instructions", () => {
     const text = instructions({ mode: "tutor", taughtWords });
     const newWords = text.split("New words for this lesson, in order:\n")[1]!.split("\n\n")[0]!;
     expect(newWords).not.toMatch(new RegExp(`^${first.word}[ :]`, "m"));
-    const review = text.split("Bring these back in review rounds:\n")[1]!.split("\n\n")[0]!.split("\n");
+    const review = text.split("Use these when they ask for a review:\n")[1]!.split("\n\n")[0]!.split("\n");
     expect(review.map((line) => line.split(/[ :]/)[0])).toEqual([library.word, first.word, station.word]);
     const known = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
     expect(known).toContain("図書館");
     expect(instructions({ taughtWords })).toMatch(/Use them in conversation when they fit:\n図書館/);
   });
 
-  it("switches to a new word or a review round after three to five sentences", () => {
+  it("teaches two or three words, practices them in three to five sentences, then teaches more, reviewing only when asked", () => {
     const text = instructions({ mode: "tutor" });
-    expect(text).toMatch(/Never give more than five sentences in a row on one word or one kind of sentence/);
-    expect(text).toMatch(/do a review round/);
+    expect(text).toMatch(/Teach two or three new words, one at a time/);
+    expect(text).toMatch(/Don't ask for any sentences until the whole set is taught/);
+    expect(text).toMatch(/give three to five short sentences in English only/);
+    expect(text).toMatch(/go straight back to step 1 with the next two or three new words/);
+    expect(text).toMatch(/Only do a review when they ask for one/);
+    expect(text).toMatch(/never stop the lesson for a review round/);
+    expect(text).not.toMatch(/about every other time, do a review round/);
     expect(text).toMatch(/Every sentence must be something a person would really say in daily life/);
     expect(text).toMatch(/Teach the words in "New words for this lesson", in order/);
   });
@@ -240,7 +245,7 @@ describe("tutor instructions", () => {
   it("follows the learner's requests about the lesson, and keeps following them", () => {
     const text = instructions({ mode: "tutor" });
     expect(text).toMatch(/give exactly that many English sentences, one at a time, counting each one they try, and teach no new word until all of them are done/);
-    expect(text).toMatch(/give at least five sentences using words from earlier in the lesson before teaching anything new/);
+    expect(text).toMatch(/give five sentences using words from earlier in the lesson before teaching anything new/);
     expect(text).toMatch(/Never answer a request with "Good idea!" and then carry on as before/);
     expect(instructions()).toMatch(/If they ask you to change how you teach or talk, or what to practice, do it right away and keep doing it/);
     expect(instructions()).toMatch(/If they say they already know a word, believe them: it counts as known/);
