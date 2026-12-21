@@ -1,5 +1,6 @@
 import type { Card } from "ts-fsrs";
 import { nextNewWords } from "../vocab/session.js";
+import { CURRICULUM, type LessonWord } from "./curriculum.js";
 import type { Word } from "../vocab/types.js";
 import { WORDS } from "../vocab/words.js";
 import { abilityFrom, computeSpokenLevels } from "../progress/progress.js";
@@ -16,7 +17,8 @@ const TEACHABLE = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-na|adj-no|adv)$/;
 const REVIEW_MIN_RANK = 40;
 const WORD_BY_ID = new Map(WORDS.map((word) => [word.id, word]));
 // More than she needs, so she can skip any that are hard to use in a sentence.
-const NEW_WORD_CHOICES = 25;
+const NEW_WORD_CHOICES = 24;
+const WORDS_PER_SET = 3;
 
 export type TalkMode = "conversation" | "tutor";
 
@@ -119,9 +121,9 @@ Whatever they ask for about the lesson comes before this plan, and stays in forc
 
 ## The rhythm of a lesson
 A lesson repeats two steps: teach a small set of new words, then practice them in sentences.
-1. Teach two or three new words, one at a time. For each, say it in Japanese, say what it means in English, and have them say it once, as in: Let's learn 待つ, which means "to wait". Say 待つ. For a verb, also teach its polite form, as in 待ちます. Don't ask for any sentences until the whole set is taught.
+1. Teach the next set from "New words for this lesson": all of its words, one at a time. For each, say it in Japanese, say what it means in English, and have them say it once, as in: Let's learn 待つ, which means "to wait". Say 待つ. For a verb, also teach its polite form, as in 待ちます. Don't ask for any sentences until the whole set is taught.
 2. Then give three to five short sentences in English only, one at a time, and let them say each in Japanese on their own, as in: How would you say "I'll wait here"? Each sentence uses one or more of the new words, together with words they already know. Never say the Japanese sentence before they've tried.
-3. Then go straight back to step 1 with the next two or three new words.
+3. Then go straight back to step 1 with the next set. Never ask for a sentence partway through a set.
 - If a sentence needs a word or a particle they haven't learned, teach it first as its own word, the same way, before asking for the sentence. If they're stuck or ask for help, give a hint, such as the one word they need, rather than the whole sentence.
 - After they try, say plainly whether it's right, almost right, or wrong. If it needs fixing, say the correct Japanese sentence and briefly why, then have them say it once.
 - Only do a review when they ask for one, as in "let's review" or "let's use the words from yesterday". Then use "Words to review" and earlier words from this lesson, for as many sentences as they ask, or five if they don't say. Otherwise, never stop the lesson for a review round.
@@ -140,7 +142,7 @@ ${ANSWERING_QUESTIONS}
 - Every word you teach must be new to them. Never teach anything again that's in "Words they already know", that was practiced earlier in this conversation, or that's in "Words to review". Those are for building sentences, not for teaching again.
 - A sentence can use any of those known words alongside the new ones.
 - Teach simple, concrete, everyday words they can use in sentences straight away: things, places, people, actions, and describing words, such as 箱, 駅, 友達, 待つ, 買う, or 高い. Skip abstract or grammatical words that are hard to use alone, such as 訳, 場合, など, or 中々, and words every beginner already knows, such as ありがとう, はい, or ください.
-- Teach only words from "New words for this lesson", in order. The app has already taken out every word they know, so a word that isn't on that list may well be one they know. Skip a listed word only if it's hard to use in an everyday sentence or they say they know it. Teach a word that isn't listed only when they ask for it, or when a sentence they're trying to say needs it.
+- Teach only words from "New words for this lesson", set by set, in order, with the meaning given there. These are words for everyday conversation, chosen for them, and the app has already taken out every word they know, so a word that isn't on that list may well be one they know. Skip a listed word only if they say they know it. Teach a word that isn't listed only when they ask for it, or when a sentence they're trying to say needs it.
 - When they ask to use words they already know, or words from an earlier day, use "Words to review".
 - Teach each word with the meaning and spelling people really use: "to give" is あげる, not 上げる.
 - Keep to a theme for a while, such as shopping, food, travel, home, or plans, so the sentences connect, then move on to a new one.
@@ -166,9 +168,19 @@ ${THINKING_PAUSES}
 `,
 };
 
-function describeWord(word: Word): string {
+function describeWord(word: Word, meaning = word.meanings[0]): string {
   const spelling = word.word === word.reading ? word.word : `${word.word} (${word.reading})`;
-  return `${spelling}: ${word.meanings[0]}`;
+  return `${spelling}: ${meaning}`;
+}
+
+/** New words in sets of three, as tutoring teaches them. */
+function wordSets(words: readonly LessonWord[]): string {
+  const sets: string[] = [];
+  for (let index = 0; index < words.length; index += WORDS_PER_SET) {
+    const set = words.slice(index, index + WORDS_PER_SET).map(({ word, meaning }) => `- ${describeWord(word, meaning)}`);
+    sets.push(`Set ${sets.length + 1}:\n${set.join("\n")}`);
+  }
+  return sets.join("\n");
 }
 
 /** How hard her Japanese should be. Ability is on the progress scale: 1 is N5, and 3 is N3. */
@@ -201,12 +213,16 @@ export function buildTutorInstructions(context: TutorContext): string {
   const toldYou = (memory?.known ?? []).map((note) => note.text);
   const known = [...new Set([...knownWords, ...toldYou])].slice(0, MAX_KNOWN_WORDS);
   const alreadyPracticed = [...(memory?.practiced ?? []).map((note) => note.text), ...(earlier?.practiced ?? [])];
-  // Every unlocked word is a candidate, so the list never runs short however many they know.
-  const upcoming = nextNewWords(cards, WORDS.length)
-    .filter((word) => TEACHABLE.test(word.pos))
-    .filter((word) => !isKnown(word) && !toldYou.includes(word.word))
-    .filter((word) => !alreadyPracticed.some((text) => text.includes(word.word)))
-    .slice(0, NEW_WORD_CHOICES);
+  const isNew = (word: Word) =>
+    !isKnown(word) && !toldYou.includes(word.word) && !alreadyPracticed.some((text) => text.includes(word.word));
+  // Everyday conversation words first. Past those, every unlocked word is a candidate, so the list
+  // never runs short however many they know.
+  const fromCurriculum = CURRICULUM.filter(({ word }) => isNew(word));
+  const inCurriculum = new Set(CURRICULUM.map(({ word }) => word.id));
+  const fromFrequency = nextNewWords(cards, WORDS.length)
+    .filter((word) => TEACHABLE.test(word.pos) && !inCurriculum.has(word.id) && isNew(word))
+    .map((word): LessonWord => ({ word, meaning: word.meanings[0]! }));
+  const upcoming = [...fromCurriculum, ...fromFrequency].slice(0, NEW_WORD_CHOICES);
   // The words she taught most recently, for review. The commonest few, like これ or する, come up anyway.
   const toReview = [...taughtWords]
     .map(([id, date]) => ({ word: WORD_BY_ID.get(id), date }))
@@ -238,8 +254,8 @@ ${easingBack ? "They are coming back after a break. Start a little easier than u
 Words they already know, from Vocab study, from talking with you, or because they told you. Never teach these as new. Use them to build sentences:
 ${known.length ? known.join("、") : "None yet."}
 
-${mode === "tutor" ? "New words for this lesson, in order:" : "Good new words to teach next, when one fits naturally:"}
-${upcoming.map(describeWord).join("\n")}${toReview.length ? `\n\n${mode === "tutor" ? "Words to review, learned with you recently, newest first. Use these when they ask for a review:" : "Words they've been learning with you recently. Use them in conversation when they fit:"}\n${toReview.map(describeWord).join("\n")}` : ""}
+${mode === "tutor" ? "New words for this lesson, set by set:" : "Good new words to teach next, when one fits naturally:"}
+${mode === "tutor" ? wordSets(upcoming) : upcoming.map(({ word, meaning }) => describeWord(word, meaning)).join("\n")}${toReview.length ? `\n\n${mode === "tutor" ? "Words to review, learned with you recently, newest first. Use these when they ask for a review:" : "Words they've been learning with you recently. Use them in conversation when they fit:"}\n${toReview.map((word) => describeWord(word)).join("\n")}` : ""}
 
 ${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you teach
 - Keep every turn short: one or two sentences, then hand it back. The learner should do most of the talking.
@@ -289,7 +305,7 @@ export const TALK_PROMPTS: Record<TalkMode, TalkPrompts> = {
     switched: "(アプリからのメモです。学習者が会話の練習に切り替えました。ここからは日本語で会話してください。今までの話の続きか、新しい話題で、短い日本語の一文で話しかけてください。)",
   },
   tutor: {
-    greeting: "(学習者がチューターとの練習を始めました。英語で、短くあたたかく挨拶して、すぐにレッスンを始めてください。まだ練習していない、日常で使える新しい言葉を一つ教えて、一度言ってみるように伝えてください。したいかどうかは聞かないでください。日本語の部分は、本物の日本語として、はっきり発音してください。)",
+    greeting: "(学習者がチューターとの練習を始めました。英語で、短くあたたかく挨拶して、すぐにレッスンを始めてください。今日教える新しい言葉のリストの、最初のセットから始めてください。その最初の言葉を教えて、一度言ってみるように伝えてください。したいかどうかは聞かないでください。日本語の部分は、本物の日本語として、はっきり発音してください。)",
     quiet: "(アプリからのメモです。学習者の言葉ではありません。学習者がしばらく黙っています。忙しい、または話したくないと言っていたら、何も言わないでください。そうでなければ、英語で短く、次に練習するフレーズを一つ選んでください。今の言葉で文を作る練習なら、英語の文だけを言って、日本語は言わないでください。新しい言葉なら、一度言ってみるように伝えてください。日本語の部分は本物の日本語で発音してください。)",
     switched: "(アプリからのメモです。学習者がチューターとの練習に切り替えました。ここからは英語で教えてください。英語で短く、今までの話に出てきた、まだ練習していない言葉を一つ教えて、一度言ってみるように伝えてください。日本語の部分は本物の日本語で発音してください。)",
   },

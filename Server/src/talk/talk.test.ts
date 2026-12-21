@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyCard, type Card } from "ts-fsrs";
 import { WORDS } from "../vocab/words.js";
 import { EMPTY_MEMORY } from "./memory.js";
+import { CURRICULUM, CURRICULUM_SIZE } from "./curriculum.js";
 import { buildTutorInstructions, TALK_PROMPTS } from "./prompt.js";
 
 const NOW = new Date("2026-11-04T12:00:00Z");
@@ -119,7 +120,7 @@ describe("tutor instructions", () => {
     const taught = before.split("\n")[0]!.split(/[ :]/)[0]!;
     const after = instructions({ earlier: { practiced: [taught], learnerLines: [] } }).split("when one fits naturally:\n")[1]!.split("\n\n#")[0]!;
     expect(after.split("\n").some((line) => line.startsWith(`${taught}:`) || line.startsWith(`${taught} (`))).toBe(false);
-    expect(after.split("\n")).toHaveLength(25);
+    expect(after.split("\n")).toHaveLength(24);
     const remembered = instructions({ memory: { ...EMPTY_MEMORY, practiced: [{ text: taught, date: "2026-11-01" }] } });
     expect(remembered.split("when one fits naturally:\n")[1]!.split("\n")[0]).not.toMatch(new RegExp(`^${taught}[ :]`));
   });
@@ -220,8 +221,9 @@ describe("tutor instructions", () => {
       [WORDS[0]!.id, "2026-12-18"],
     ]);
     const text = instructions({ mode: "tutor", taughtWords });
-    const newWords = text.split("New words for this lesson, in order:\n")[1]!.split("\n\n")[0]!;
-    expect(newWords).not.toMatch(new RegExp(`^${first.word}[ :]`, "m"));
+    const newWords = text.split("New words for this lesson, set by set:\n")[1]!.split("\n\n")[0]!;
+    expect(newWords).not.toMatch(new RegExp(`^- ${first.word}[ :]`, "m"));
+    expect(newWords).not.toMatch(/^- 駅[ :]/m);
     const review = text.split("Use these when they ask for a review:\n")[1]!.split("\n\n")[0]!.split("\n");
     expect(review.map((line) => line.split(/[ :]/)[0])).toEqual([library.word, first.word, station.word]);
     const known = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
@@ -231,26 +233,49 @@ describe("tutor instructions", () => {
 
   it("teaches two or three words, practices them in three to five sentences, then teaches more, reviewing only when asked", () => {
     const text = instructions({ mode: "tutor" });
-    expect(text).toMatch(/Teach two or three new words, one at a time/);
+    expect(text).toMatch(/Teach the next set from "New words for this lesson": all of its words, one at a time/);
     expect(text).toMatch(/Don't ask for any sentences until the whole set is taught/);
     expect(text).toMatch(/give three to five short sentences in English only/);
-    expect(text).toMatch(/go straight back to step 1 with the next two or three new words/);
+    expect(text).toMatch(/go straight back to step 1 with the next set. Never ask for a sentence partway through a set/);
     expect(text).toMatch(/Only do a review when they ask for one/);
     expect(text).toMatch(/never stop the lesson for a review round/);
     expect(text).not.toMatch(/about every other time, do a review round/);
     expect(text).toMatch(/Every sentence must be something a person would really say in daily life/);
-    expect(text).toMatch(/Teach only words from "New words for this lesson", in order/);
+    expect(text).toMatch(/Teach only words from "New words for this lesson", set by set, in order/);
   });
 
-  it("never runs short of new words, however many they know, and only offers ones that can be taught alone", () => {
-    const known = new Map(WORDS.filter((word) => word.level === "N5").slice(0, 300).map((word) => [word.id, "2026-12-01"]));
+  const offeredWords = (text: string) =>
+    text
+      .split("New words for this lesson, set by set:\n")[1]!
+      .split("\n\n")[0]!
+      .split("\n")
+      .filter((line) => line.startsWith("- "))
+      .map((line) => line.slice(2).split(/[ :]/)[0]!);
+
+  it("teaches everyday conversation words first, three to a set, with their everyday meaning", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(offeredWords(text).slice(0, 6)).toEqual(CURRICULUM.slice(0, 6).map(({ word }) => word.word));
+    expect(text).toMatch(/Set 1:\n- 名前 \(なまえ\): name\n- 仕事 \(しごと\): job, work\n- 趣味 \(しゅみ\): hobby\nSet 2:/);
+    expect(text).toMatch(/- 家 \(いえ\): home, house/);
+    expect(text).not.toMatch(/- 紹介/);
+  });
+
+  it("skips curriculum words they know, and never runs short once it's used up", () => {
+    const known = new Map([
+      ...CURRICULUM.map(({ word }) => [word.id, "2026-12-01"] as const),
+      ...WORDS.filter((word) => word.level === "N5").slice(0, 300).map((word) => [word.id, "2026-12-01"] as const),
+    ]);
     const text = instructions({ mode: "tutor", taughtWords: known });
-    const lines = text.split("New words for this lesson, in order:\n")[1]!.split("\n\n")[0]!.split("\n");
-    expect(lines).toHaveLength(25);
-    const offered = lines.map((line) => WORDS.find((word) => line.startsWith(`${word.word}:`) || line.startsWith(`${word.word} (`))!);
+    const offered = offeredWords(text).map((spelling) => WORDS.find((word) => word.word === spelling)!);
+    expect(offered).toHaveLength(24);
     expect(offered.every((word) => !known.has(word.id))).toBe(true);
     expect(offered.every((word) => /^(?:n|v|adj|adv)/.test(word.pos))).toBe(true);
-    expect(text).toMatch(/Teach only words from "New words for this lesson", in order/);
+    expect(text).toMatch(/Teach only words from "New words for this lesson", set by set, in order/);
+  });
+
+  it("can find every curriculum word in the word list, once each", () => {
+    expect(CURRICULUM).toHaveLength(CURRICULUM_SIZE);
+    expect(new Set(CURRICULUM.map(({ word }) => word.id)).size).toBe(CURRICULUM_SIZE);
   });
 
   it("lists words learned by voice first, so a long Vocab record can't push them off", () => {
@@ -284,7 +309,7 @@ describe("tutor instructions", () => {
     const section = text.split("when one fits naturally:\n")[1]!.split("\n\n#")[0]!;
     const lines = section.split("\n");
     expect(lines.some((line) => line.startsWith(`${WORDS[0]!.word}:`))).toBe(false);
-    expect(lines).toHaveLength(25);
+    expect(lines).toHaveLength(24);
   });
 
   it("only mentions a comeback after a break", () => {
