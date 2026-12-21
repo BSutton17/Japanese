@@ -249,9 +249,9 @@ describe("tutor instructions", () => {
     expect(instructions({ taughtWords })).toMatch(/Use them in conversation when they fit:\n図書館/);
   });
 
-  it("teaches two or three words, practices them in three to five sentences, then teaches more, reviewing only when asked", () => {
+  it("teaches two words, practices them in three to five sentences, then teaches more, reviewing only when asked", () => {
     const text = instructions({ mode: "tutor" });
-    expect(text).toMatch(/Teach the next set from "New words for this lesson": all of its words, one at a time/);
+    expect(text).toMatch(/Teach the next set from "New words for this lesson": both of its words, one at a time/);
     expect(text).toMatch(/Don't ask for any sentences until the whole set is taught/);
     expect(text).toMatch(/give three to five short sentences in English only/);
     expect(text).toMatch(/go straight back to step 1 with the next set. Never ask for a sentence partway through a set/);
@@ -270,11 +270,11 @@ describe("tutor instructions", () => {
       .filter((line) => line.startsWith("- "))
       .map((line) => line.slice(2).split(/[ :]/)[0]!);
 
-  it("teaches everyday conversation words first, three to a set, with their everyday meaning", () => {
+  it("teaches everyday conversation words first, two to a set, with their everyday meaning", () => {
     const text = instructions({ mode: "tutor" });
     expect(offeredWords(text).slice(0, 6)).toEqual(CURRICULUM.slice(0, 6).map(({ spelling }) => spelling));
-    expect(text).toMatch(/Set 1:\n- おはよう: good morning\n- こんばんは: good evening\n- おやすみ: good night\nSet 2:\n- お久しぶり \(おひさしぶり\): long time no see/);
-    expect(text).toMatch(/- 名前 \(なまえ\): name\n- 仕事 \(しごと\): job, work\n- 趣味 \(しゅみ\): hobby/);
+    expect(text).toMatch(/Set 1:\n- おはよう: good morning\n- こんばんは: good evening\nSet 2:\n- おやすみ: good night\n- お久しぶり \(おひさしぶり\): long time no see/);
+    expect(text).toMatch(/- 名前 \(なまえ\): name\nSet \d+:\n- 仕事 \(しごと\): job, work\n- 趣味 \(しゅみ\): hobby/);
     expect(text).not.toMatch(/- 紹介/);
   });
 
@@ -308,9 +308,13 @@ describe("tutor instructions", () => {
     const text = instructions({ mode: "tutor", heardWords, taughtWords: new Map([[known.id, "2026-12-01"]]) });
     const offered = offeredWords(text);
     expect(offered.slice(0, 3)).toEqual(["おはよう", "こんばんは", "おやすみ"]);
-    // After two curriculum sets comes the word she used in three conversations; 時々 came up only once.
+    // After three pairs of curriculum words comes the word she used in three conversations; 時々 came up only once.
     expect(offered.slice(6, 7)).toEqual(["駅"]);
     expect(offered).not.toContain("時々");
+    // Expressions like では, and single kanji past N5 like 小, aren't taught from conversation.
+    const odd = instructions({ mode: "tutor", ability: 2, heardWords: new Map(["では", "小"].map((spelling) => [WORDS.find((word) => word.word === spelling)!.id, 5])) });
+    expect(offeredWords(odd)).not.toContain("では");
+    expect(offeredWords(odd)).not.toContain("小");
     expect(text).toMatch(/- 駅 \(えき\): [^\n]*\(came up in conversation\)/);
     expect(offeredWords(text)).not.toContain(hard.word);
     expect(text).toMatch(/You've heard this one in our conversations/);
@@ -323,15 +327,21 @@ describe("tutor instructions", () => {
     expect(text).toMatch(/When you need a new word, choose one from "Good new words to teach next", which is what tutoring teaches next/);
   });
 
-  it("keeps each curriculum set together, and never teaches a lone word", () => {
+  it("teaches two words at a time, in curriculum order, skipping ones already learned", () => {
     const greetings = CURRICULUM.slice(0, 3).map(({ spelling }) => spelling);
     const text = instructions({ mode: "tutor", knownPhrases: new Set(["お久しぶり"]), earlier: { practiced: [greetings[0]!, "元気"], learnerLines: [] } });
     const sets = text.split("set by set:\n")[1]!.split("\n\n")[0]!.split(/Set \d+:\n/).filter(Boolean);
-    expect(sets[0]).toContain(greetings[1]);
-    expect(sets[0]).toContain(greetings[2]);
-    for (const set of sets) expect(set.trim().split("\n").length).toBeGreaterThanOrEqual(2);
-    // The second set lost お久しぶり and 元気, so its last word joins the third set.
+    for (const set of sets) expect(set.trim().split("\n")).toHaveLength(2);
+    expect(sets[0]).toMatch(/こんばんは[\s\S]*おやすみ/);
     expect(sets[1]).toMatch(/大丈夫[\s\S]*はじめまして/);
+  });
+
+  it("says each new word as its own Japanese sentence, after explaining what it means", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).toMatch(/first say in English what it means and when people say it, then say the Japanese word on its own, twice/);
+    expect(text).toMatch(/never tuck it into the middle of an English sentence/);
+    expect(text).toMatch(/Never ask them to say a word you haven't explained yet/);
+    expect(text).toMatch(/don't bring up any other Japanese word they haven't learned/);
   });
 
   it("matches words from past sessions' notes exactly, so a phrase containing a greeting doesn't hide it", () => {

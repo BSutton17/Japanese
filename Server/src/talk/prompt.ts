@@ -15,7 +15,8 @@ const REVIEW_WORDS = 15;
 const MAX_FROM_CONVERSATION = 9;
 const LEVEL_ORDER = ["N5", "N4", "N3", "N2", "N1"];
 // Words heard in conversation can also be set phrases and greetings.
-const HEARD_TEACHABLE = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-ix|adj-na|adj-no|adv|exp|int)$/;
+// Expressions like では ("with that...") are left out: the set phrases worth teaching are in the curriculum.
+const HEARD_TEACHABLE = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-ix|adj-na|adj-no|adv|int)$/;
 // Words that make sense taught on their own: things, actions, and describing words. Particles, pronouns,
 // prefixes and the like are left out, since she skipped them and then chose words they already knew.
 const TEACHABLE = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-na|adj-no|adv)$/;
@@ -23,12 +24,12 @@ const REVIEW_MIN_RANK = 40;
 const WORD_BY_ID = new Map(WORDS.map((word) => [word.id, word]));
 // More than she needs, so she can skip any that are hard to use in a sentence.
 const NEW_WORD_CHOICES = 24;
-const WORDS_PER_SET = 3;
-const MAX_PER_SET = 4;
+// Two new words at a time is what they asked for: enough to make sentences with, few enough to keep.
+const WORDS_PER_SET = 2;
 // Words she used in conversation come in as their own set, once every few curriculum sets, and only
 // once she's used them in more than one conversation, so a one-off word doesn't jump the queue.
 const HEARD_MIN_CONVERSATIONS = 2;
-const CURRICULUM_SETS_BETWEEN_HEARD = 2;
+const CURRICULUM_SETS_BETWEEN_HEARD = 3;
 
 export type TalkMode = "conversation" | "tutor";
 
@@ -142,7 +143,8 @@ Whatever they ask for about the lesson comes before this plan, and stays in forc
 
 ## The rhythm of a lesson
 A lesson repeats two steps: teach a small set of new words, then practice them in sentences.
-1. Teach the next set from "New words for this lesson": all of its words, one at a time. For each, say it in Japanese, say what it means in English, and have them say it once, as in: Let's learn 待つ, which means "to wait". Say 待つ. For a verb, also teach its polite form, as in 待ちます. Don't ask for any sentences until the whole set is taught.
+1. Teach the next set from "New words for this lesson": both of its words, one at a time. For each, first say in English what it means and when people say it, then say the Japanese word on its own, twice, slowly, then have them say it once, as in: Next, "to wait". 待つ。 待つ。 Your turn. Or: Next, what you say when you leave home, like "I'm off, see you later". いってきます。 いってきます。 Your turn. For a verb, also teach its polite form, as in 待ちます. Don't ask for any sentences until the whole set is taught.
+- They must always know what a word means before you ask them to say it. Never ask them to say a word you haven't explained yet.
 2. Then give three to five short sentences in English only, one at a time, and let them say each in Japanese on their own, as in: How would you say "I'll wait here"? Each sentence uses one or more of the new words, together with words they already know. Never say the Japanese sentence before they've tried.
 3. Then go straight back to step 1 with the next set. Never ask for a sentence partway through a set.
 - If a sentence needs a word or a particle they haven't learned, teach it first as its own word, the same way, before asking for the sentence. If they're stuck or ask for help, give a hint, such as the one word they need, rather than the whole sentence.
@@ -158,6 +160,9 @@ A lesson repeats two steps: teach a small set of new words, then practice them i
 - Answer any question they ask, clearly and briefly:
 ${ANSWERING_QUESTIONS}
 - Say every Japanese word as real Japanese, the way a native speaker would, slowly and clearly enough to copy. When you talk about what they said, quote it in Japanese, never in romaji.
+- When teaching or correcting a word, never tuck it into the middle of an English sentence. Finish the English, pause, and say the Japanese as its own sentence, so it comes out with native Japanese sounds, rhythm, and pitch, never English ones.
+- If they say a word other than the one you asked for, don't bring up any other Japanese word they haven't learned. Say it was a different word, then say the right one again, slowly, sound by sound, as in: い、っ、て、き、ま、す。 いってきます。 If the word they said is one they know, you can remind them what it means in a few English words.
+- Never use a Japanese word they haven't learned without saying what it means in English.
 - If they start chatting in Japanese, answer in Japanese for a turn, then turn it into practice.
 
 ## Choosing words
@@ -203,7 +208,7 @@ function describeLesson({ spelling, reading, meaning }: LessonWord): string {
   return `${spelling === reading ? spelling : `${spelling} (${reading})`}: ${meaning}`;
 }
 
-/** New words in sets of three, as tutoring teaches them. */
+/** New words in small sets, as tutoring teaches them. */
 function wordSets(sets: readonly (readonly LessonWord[])[]): string {
   return sets.map((set, index) => `Set ${index + 1}:\n${set.map((entry) => `- ${describeLesson(entry)}`).join("\n")}`).join("\n");
 }
@@ -214,28 +219,9 @@ function chunks<T>(items: readonly T[], size: number): T[][] {
   return result;
 }
 
-/**
- * What's left of the curriculum, keeping its sets together. A set with one word left joins the next
- * one, so a lesson never stops to teach a single word.
- */
+/** Pairs of curriculum words in teaching order, so related words still come close together. */
 function curriculumSets(words: readonly LessonWord[]): LessonWord[][] {
-  const sets: LessonWord[][] = [];
-  let current: LessonWord[] = [];
-  let currentSet: number | undefined;
-  for (const word of words) {
-    if (word.set !== currentSet && current.length >= 2) {
-      sets.push(current);
-      current = [];
-    }
-    if (current.length >= MAX_PER_SET) {
-      sets.push(current);
-      current = [];
-    }
-    current.push(word);
-    currentSet = word.set;
-  }
-  if (current.length) sets.push(current);
-  return sets;
+  return chunks(words, WORDS_PER_SET);
 }
 
 /** How hard her Japanese should be. Ability is on the progress scale: 1 is N5, and 3 is N3. */
@@ -289,7 +275,12 @@ export function buildTutorInstructions(context: TutorContext): string {
     .filter((entry): entry is { word: Word; conversations: number } => Boolean(entry.word))
     .filter(
       ({ word, conversations }) =>
-        conversations >= HEARD_MIN_CONVERSATIONS && HEARD_TEACHABLE.test(word.pos) && LEVEL_ORDER.indexOf(word.level) <= levelLimit && isNew(word),
+        conversations >= HEARD_MIN_CONVERSATIONS &&
+        HEARD_TEACHABLE.test(word.pos) &&
+        LEVEL_ORDER.indexOf(word.level) <= levelLimit &&
+        // A single kanji past N5, like 小, is usually part of a longer word she said, not a word of its own.
+        (word.word.length > 1 || word.level === "N5") &&
+        isNew(word),
     )
     .sort((a, b) => b.conversations - a.conversations || a.word.rank - b.word.rank)
     .slice(0, MAX_FROM_CONVERSATION)

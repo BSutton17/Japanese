@@ -519,7 +519,7 @@ describe("talk routes", () => {
     await post("/talk/token", { mode: "tutor" }, Cookie);
     const instructions = talk.tokenRequests[0]!.instructions;
     expect(instructions).toMatch(/Set 1:\n- おはよう/);
-    expect(instructions).toMatch(/Set 3:\n- [^\n]*\(came up in conversation\)/);
+    expect(instructions).toMatch(/Set 4:\n- [^\n]*\(came up in conversation\)/);
   });
 
   it("reject an unknown mode", async () => {
