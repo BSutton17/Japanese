@@ -5,7 +5,7 @@ import { WORDS } from "../vocab/words.js";
 import type { TalkTurn } from "./store.js";
 
 /** Raise this when matching changes, so conversations already saved are read again. */
-export const SPOKEN_MATCH_VERSION = 4;
+export const SPOKEN_MATCH_VERSION = 5;
 
 // Verbs and adjectives rarely appear in their dictionary form when spoken, so each also matches by the
 // stems its common forms start with: 行き(ます), 行っ(て), 行か(ない), 食べ(ます), 高く, 高かっ(た).
@@ -71,16 +71,20 @@ export function wordsIn(text: string): string[] {
   const { forms, longest } = cached;
   const found = new Set<string>();
   let index = 0;
+  // A kanji no word started with belongs to a word that isn't in the list, so the kanji after it does
+  // too: in 頑張って, 頑張る isn't listed, and 張って isn't 張る.
+  let insideUnknownWord = false;
   while (index < text.length) {
     let matched = 0;
     for (let length = Math.min(longest, text.length - index); length > 0; length--) {
       const id = forms.get(text.slice(index, index + length));
       if (id) {
-        found.add(id);
+        if (!(insideUnknownWord && KANJI.test(text[index]!))) found.add(id);
         matched = length;
         break;
       }
     }
+    insideUnknownWord = !matched && KANJI.test(text[index]!);
     index += matched || 1;
   }
   return [...found];
@@ -99,6 +103,14 @@ const LATIN = /[A-Za-z]/;
  * Her notes also list these, but this doesn't depend on a summary remembering them all.
  */
 export function idsTaught(turns: readonly TalkTurn[]): string[] {
+  // Hearing a word once, as when she glosses one in conversation, isn't learning it. It counts once
+  // they've said it themselves in the same conversation.
+  const said = new Set(wordsSaid(turns));
+  return idsUsedTeaching(turns).filter((id) => said.has(id));
+}
+
+/** Every word in her lines that mix in English, whether or not they went on to say it. */
+function idsUsedTeaching(turns: readonly TalkTurn[]): string[] {
   return wordsIn(turns.filter((turn) => turn.role === "tutor" && LATIN.test(turn.text)).map((turn) => turn.text).join("\n"));
 }
 
@@ -153,7 +165,8 @@ export interface VoiceRecord {
 
 /** Set phrases from the curriculum that she taught or they said, by their spelling. */
 export function phrasesIn(turns: readonly TalkTurn[]): string[] {
-  const text = turns.filter((turn) => turn.role === "learner" || LATIN.test(turn.text)).map((turn) => turn.text).join("\n");
+  // Only ones they said themselves, for the same reason as taught words.
+  const text = turns.filter((turn) => turn.role === "learner").map((turn) => turn.text).join("\n");
   return CURRICULUM_PHRASES.filter((phrase) => text.includes(phrase.spelling) || text.includes(phrase.reading)).map((phrase) => phrase.spelling);
 }
 

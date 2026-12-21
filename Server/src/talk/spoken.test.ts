@@ -52,10 +52,10 @@ describe("the speaking and listening level", () => {
 });
 
 describe("the words she taught", () => {
-  it("come from her lines that teach in English, in dictionary spelling", () => {
+  it("come from her lines that teach in English, in dictionary spelling, once they've said them", () => {
     const turns = [
-      { role: "tutor" as const, text: `Let's learn 待つ, which means "to wait". Say 待つ.` },
-      { role: "learner" as const, text: "映画" },
+      { role: "tutor" as const, text: `Let's learn 待つ and 映画. 待つ means "to wait".` },
+      { role: "learner" as const, text: "待って" },
       { role: "tutor" as const, text: "今日は何をしましたか?" },
     ];
     expect(wordsTaught(turns)).toEqual(["待つ"]);
@@ -105,7 +105,8 @@ describe("what saved conversations show", () => {
       { role: "tutor", text: `Let's learn 年, which means "year".` },
       { role: "learner", text: "I already know this word." },
     ]);
-    expect(record.taught).toEqual([id("図書館"), id("年")]);
+    // 年 was only heard, never said, so it counts as known because they said so, not as taught.
+    expect(record.taught).toEqual([id("図書館")]);
     expect(record.said).toContain(id("本"));
     expect(record.known).toEqual([id("年")]);
   });
@@ -122,15 +123,24 @@ describe("what saved conversations show", () => {
 });
 
 describe("set phrases from the curriculum", () => {
-  it("are found when she teaches them or they say them, but not in her Japanese-only lines", () => {
-    expect(phrasesIn([{ role: "tutor", text: `Let's learn お久しぶり, which means "long time no see".` }])).toEqual(["お久しぶり"]);
+  it("are found only when they say them, not when she does", () => {
+    expect(phrasesIn([{ role: "tutor", text: `Let's learn お久しぶり, which means "long time no see".` }])).toEqual([]);
     expect(phrasesIn([{ role: "learner", text: "ただいま！" }])).toEqual(["ただいま"]);
     expect(phrasesIn([{ role: "tutor", text: "お久しぶりです！元気ですか？" }])).toEqual([]);
+    expect(phrasesIn([{ role: "tutor", text: `お久しぶり means "long time no see".` }, { role: "learner", text: "おひさしぶりです" }])).toEqual(["お久しぶり"]);
   });
 
   it("are kept across conversations", () => {
     const record = voiceRecord([{ role: "learner", text: "いってきます" }]);
     expect(combineRecords([{ date: "2026-12-20", record }]).phrases).toEqual(new Set(["いってきます"]));
+  });
+});
+
+describe("finding words", () => {
+  it("doesn't find a word inside a longer word that isn't in the list", () => {
+    const id = (spelling: string) => WORDS.find((word) => word.word === spelling)?.id;
+    expect(wordsIn("頑張ってください")).not.toContain(id("張る"));
+    expect(wordsIn("今年日本に行きます")).toEqual(expect.arrayContaining([id("今年"), id("日本"), id("行く")]));
   });
 });
 

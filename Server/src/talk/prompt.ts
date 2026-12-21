@@ -24,6 +24,11 @@ const WORD_BY_ID = new Map(WORDS.map((word) => [word.id, word]));
 // More than she needs, so she can skip any that are hard to use in a sentence.
 const NEW_WORD_CHOICES = 24;
 const WORDS_PER_SET = 3;
+const MAX_PER_SET = 4;
+// Words she used in conversation come in as their own set, once every few curriculum sets, and only
+// once she's used them in more than one conversation, so a one-off word doesn't jump the queue.
+const HEARD_MIN_CONVERSATIONS = 2;
+const CURRICULUM_SETS_BETWEEN_HEARD = 2;
 
 export type TalkMode = "conversation" | "tutor";
 
@@ -199,13 +204,38 @@ function describeLesson({ spelling, reading, meaning }: LessonWord): string {
 }
 
 /** New words in sets of three, as tutoring teaches them. */
-function wordSets(words: readonly LessonWord[]): string {
-  const sets: string[] = [];
-  for (let index = 0; index < words.length; index += WORDS_PER_SET) {
-    const set = words.slice(index, index + WORDS_PER_SET).map((entry) => `- ${describeLesson(entry)}`);
-    sets.push(`Set ${sets.length + 1}:\n${set.join("\n")}`);
+function wordSets(sets: readonly (readonly LessonWord[])[]): string {
+  return sets.map((set, index) => `Set ${index + 1}:\n${set.map((entry) => `- ${describeLesson(entry)}`).join("\n")}`).join("\n");
+}
+
+function chunks<T>(items: readonly T[], size: number): T[][] {
+  const result: T[][] = [];
+  for (let index = 0; index < items.length; index += size) result.push(items.slice(index, index + size));
+  return result;
+}
+
+/**
+ * What's left of the curriculum, keeping its sets together. A set with one word left joins the next
+ * one, so a lesson never stops to teach a single word.
+ */
+function curriculumSets(words: readonly LessonWord[]): LessonWord[][] {
+  const sets: LessonWord[][] = [];
+  let current: LessonWord[] = [];
+  let currentSet: number | undefined;
+  for (const word of words) {
+    if (word.set !== currentSet && current.length >= 2) {
+      sets.push(current);
+      current = [];
+    }
+    if (current.length >= MAX_PER_SET) {
+      sets.push(current);
+      current = [];
+    }
+    current.push(word);
+    currentSet = word.set;
   }
-  return sets.join("\n");
+  if (current.length) sets.push(current);
+  return sets;
 }
 
 /** How hard her Japanese should be. Ability is on the progress scale: 1 is N5, and 3 is N3. */
@@ -237,24 +267,34 @@ export function buildTutorInstructions(context: TutorContext): string {
   // Anything they said they know that isn't in the word list, such as a phrase, still counts.
   const toldYou = (memory?.known ?? []).map((note) => note.text);
   const known = [...new Set([...knownWords, ...knownPhrases, ...toldYou])].slice(0, MAX_KNOWN_WORDS);
-  const alreadyPracticed = [...(memory?.practiced ?? []).map((note) => note.text), ...(earlier?.practiced ?? [])];
-  const isNew = (word: Word) =>
-    !isKnown(word) && !toldYou.includes(word.word) && !alreadyPracticed.some((text) => text.includes(word.word));
+  // Past sessions' notes name single words, so they're matched exactly. Earlier in this session is a
+  // list of lines, so a word only has to appear in one.
+  const practicedBefore = new Set((memory?.practiced ?? []).map((note) => note.text));
+  const practicedToday = earlier?.practiced ?? [];
+  // Older notes also list words she only glossed in passing, so for the curriculum only what they've
+  // said themselves (or Vocab study, or telling her) counts as learned.
+  const wasPracticed = (spelling: string, reading?: string, curriculum = false) =>
+    (!curriculum && (practicedBefore.has(spelling) || (reading !== undefined && reading.length >= 3 && practicedBefore.has(reading)))) ||
+    practicedToday.some((text) => text.includes(spelling));
+  const isNew = (word: Word, curriculum = false) => !isKnown(word) && !toldYou.includes(word.word) && !wasPracticed(word.word, word.reading, curriculum);
   // Everyday conversation words first. Past those, every unlocked word is a candidate, so the list
   // never runs short however many they know.
   const phraseIsNew = (spelling: string) =>
-    !knownPhrases.has(spelling) && !toldYou.includes(spelling) && !alreadyPracticed.some((text) => text.includes(spelling));
+    !knownPhrases.has(spelling) && !toldYou.includes(spelling) && !wasPracticed(spelling, undefined, true);
   // Words she has used in conversation practice that they don't know yet come first, so tutoring
   // prepares them for what they'll hear. Only up to a level past theirs, since harder ones were her slip.
   const levelLimit = Math.floor(Math.max(ability, speaking ?? 0)) + 1;
   const fromConversation = [...heardWords]
     .map(([id, conversations]) => ({ word: WORD_BY_ID.get(id), conversations }))
     .filter((entry): entry is { word: Word; conversations: number } => Boolean(entry.word))
-    .filter(({ word }) => HEARD_TEACHABLE.test(word.pos) && LEVEL_ORDER.indexOf(word.level) <= levelLimit && isNew(word))
+    .filter(
+      ({ word, conversations }) =>
+        conversations >= HEARD_MIN_CONVERSATIONS && HEARD_TEACHABLE.test(word.pos) && LEVEL_ORDER.indexOf(word.level) <= levelLimit && isNew(word),
+    )
     .sort((a, b) => b.conversations - a.conversations || a.word.rank - b.word.rank)
     .slice(0, MAX_FROM_CONVERSATION)
     .map(({ word }) => ({ ...lessonWord(word), meaning: `${word.meanings[0]!} (came up in conversation)` }));
-  const fromCurriculum = CURRICULUM.filter((entry) => (entry.word ? isNew(entry.word) : phraseIsNew(entry.spelling)));
+  const fromCurriculum = CURRICULUM.filter((entry) => (entry.word ? isNew(entry.word, true) : phraseIsNew(entry.spelling)));
   const inCurriculum = new Set([
     ...CURRICULUM.flatMap(({ word }) => (word ? [word.id] : [])),
     ...fromConversation.map(({ word }) => word!.id),
@@ -263,7 +303,22 @@ export function buildTutorInstructions(context: TutorContext): string {
     .filter((word) => TEACHABLE.test(word.pos) && !inCurriculum.has(word.id) && isNew(word))
     .map(lessonWord);
   const fromCurriculumOnly = fromCurriculum.filter(({ word }) => !word || !fromConversation.some((heard) => heard.word!.id === word.id));
-  const upcoming = [...fromConversation, ...fromCurriculumOnly, ...fromFrequency].slice(0, NEW_WORD_CHOICES);
+  // Greetings and everyday phrases first, set by set, with a set of words from conversation now and then.
+  const heardSets = chunks(fromConversation, WORDS_PER_SET);
+  const lessonSets: LessonWord[][] = [];
+  curriculumSets(fromCurriculumOnly).forEach((set, index) => {
+    lessonSets.push(set);
+    if ((index + 1) % CURRICULUM_SETS_BETWEEN_HEARD === 0 && heardSets.length) lessonSets.push(heardSets.shift()!);
+  });
+  lessonSets.push(...heardSets, ...chunks(fromFrequency.slice(0, NEW_WORD_CHOICES), WORDS_PER_SET));
+  const chosenSets: LessonWord[][] = [];
+  let chosen = 0;
+  for (const set of lessonSets) {
+    if (chosen >= NEW_WORD_CHOICES) break;
+    chosenSets.push(set);
+    chosen += set.length;
+  }
+  const upcoming = chosenSets.flat();
   // The words she taught most recently, for review. The commonest few, like これ or する, come up anyway.
   const toReview = [...taughtWords]
     .map(([id, date]) => ({ word: WORD_BY_ID.get(id), date }))
@@ -296,7 +351,7 @@ Words they already know, from Vocab study, from talking with you, or because the
 ${known.length ? known.join("、") : "None yet."}
 
 ${mode === "tutor" ? "New words for this lesson, set by set:" : "Good new words to teach next, when one fits naturally:"}
-${mode === "tutor" ? wordSets(upcoming) : upcoming.map(describeLesson).join("\n")}${toReview.length ? `\n\n${mode === "tutor" ? "Words to review, learned with you recently, newest first. Use these when they ask for a review:" : "Words they've been learning with you recently. Use them in conversation when they fit:"}\n${toReview.map(describeWord).join("\n")}` : ""}
+${mode === "tutor" ? wordSets(chosenSets) : upcoming.map(describeLesson).join("\n")}${toReview.length ? `\n\n${mode === "tutor" ? "Words to review, learned with you recently, newest first. Use these when they ask for a review:" : "Words they've been learning with you recently. Use them in conversation when they fit:"}\n${toReview.map(describeWord).join("\n")}` : ""}
 
 ${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you teach
 - Keep every turn short: one or two sentences, then hand it back. The learner should do most of the talking.

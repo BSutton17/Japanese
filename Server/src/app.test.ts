@@ -506,16 +506,20 @@ describe("talk routes", () => {
     expect(memory.wordsFromTalk).toEqual({ count: 3, recent: ["図書館", "駅"] });
   });
 
-  it("teach first, in tutoring, the words she used in a saved conversation", async () => {
+  it("teach in tutoring, after the first greetings, the words she used in more than one saved conversation", async () => {
     const { app, post, signIn, talk } = setup();
     const Cookie = await signIn();
-    await app.request("/api/talk/sessions/session-12345", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json", Cookie },
-      body: JSON.stringify({ ...session, turns: [{ role: "tutor", text: "昨日、映画を見ましたか？" }, { role: "learner", text: "えっと" }] }),
-    });
+    for (const id of ["session-12345", "session-67890"]) {
+      await app.request(`/api/talk/sessions/${id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", Cookie },
+        body: JSON.stringify({ ...session, id, turns: [{ role: "tutor", text: "昨日、映画を見ましたか？" }, { role: "learner", text: "えっと" }] }),
+      });
+    }
     await post("/talk/token", { mode: "tutor" }, Cookie);
-    expect(talk.tokenRequests[0]!.instructions).toMatch(/Set 1:\n- [^\n]*\(came up in conversation\)/);
+    const instructions = talk.tokenRequests[0]!.instructions;
+    expect(instructions).toMatch(/Set 1:\n- おはよう/);
+    expect(instructions).toMatch(/Set 3:\n- [^\n]*\(came up in conversation\)/);
   });
 
   it("reject an unknown mode", async () => {
@@ -729,7 +733,7 @@ describe("tutor memory", () => {
     const { post, signIn, talk } = setup();
     const Cookie = await signIn();
     const session = conversation("session-12345", 4, "paid");
-    session.turns.unshift({ role: "tutor", text: `Let's learn 待つ, which means "to wait". Say 待つ.` });
+    session.turns.unshift({ role: "tutor", text: `Let's learn 待つ, which means "to wait". Say 待つ.` }, { role: "learner", text: "待つ" });
     talk.pending = [session];
     await post("/talk/prepare", { finished: "session-12345" }, Cookie);
     expect(talk.memory.practiced?.map((note) => note.text)).toEqual(["待つ"]);

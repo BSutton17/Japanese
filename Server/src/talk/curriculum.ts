@@ -67,6 +67,8 @@ export interface LessonWord {
   meaning: string;
   /** The word list's entry. A set phrase like ただいま isn't in it. */
   word?: Word;
+  /** Which curriculum set it belongs to, counting from 0, so words taught together stay together. */
+  set?: number;
 }
 
 function find(spelling: string): Word | undefined {
@@ -81,11 +83,13 @@ function find(spelling: string): Word | undefined {
  * Every curriculum word and phrase, in teaching order. A spelling with no reading that's missing from
  * the word list is a mistake, so it's left out here and caught by tests.
  */
-export const CURRICULUM: readonly LessonWord[] = SETS.flat().flatMap(([spelling, meaning, reading]) => {
-  if (reading) return [{ spelling, reading, meaning }];
-  const word = find(spelling);
-  return word ? [{ spelling, reading: word.reading, meaning, word }] : [];
-});
+export const CURRICULUM: readonly LessonWord[] = SETS.flatMap((entries, set) =>
+  entries.flatMap(([spelling, meaning, reading]): LessonWord[] => {
+    if (reading) return [{ spelling, reading, meaning, set }];
+    const word = find(spelling);
+    return word ? [{ spelling, reading: word.reading, meaning, word, set }] : [];
+  }),
+);
 
 export const CURRICULUM_SIZE = SETS.flat().length;
 
