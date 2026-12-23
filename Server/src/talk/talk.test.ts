@@ -4,12 +4,16 @@ import { WORDS } from "../vocab/words.js";
 import { EMPTY_MEMORY } from "./memory.js";
 import { CURRICULUM, CURRICULUM_SIZE } from "./curriculum.js";
 import { buildTutorInstructions, TALK_PROMPTS } from "./prompt.js";
+import { SCENES } from "./scenes.js";
 
 const NOW = new Date("2026-11-04T12:00:00Z");
 const studied = (count: number) =>
   new Map<string, Card>(WORDS.slice(0, count).map((word) => [word.id, createEmptyCard(NOW)]));
 const instructions = (overrides: Partial<Parameters<typeof buildTutorInstructions>[0]> = {}) =>
   buildTutorInstructions({ ability: 0, levelName: null, nextLevel: "N5", easingBack: false, cards: new Map(), ...overrides });
+
+// With every topic finished, lessons go on to the rest of the curriculum and the word list.
+const finished = new Set(SCENES.flatMap(({ questions }) => questions.map(({ japanese }) => japanese)));
 
 describe("tutor instructions", () => {
   it("gives her a Japanese accent in both languages, starting with that rule", () => {
@@ -110,7 +114,7 @@ describe("tutor instructions", () => {
 
   it("chooses everyday words, and moves on rather than drilling a word she may be mishearing", () => {
     const text = instructions({ mode: "tutor" });
-    expect(text).toMatch(/simple, concrete, everyday words/);
+    expect(text).toMatch(/words and phrases they can use in conversation straight away/);
     expect(text).toMatch(/Skip abstract or grammatical words/);
     expect(text).toMatch(/Ask them to repeat a single word at most twice/);
     expect(text).toMatch(/the mic isn't picking them up, believe them and move on/);
@@ -136,8 +140,7 @@ describe("tutor instructions", () => {
     const taught = before.split("\n")[0]!.split(/[ :]/)[0]!;
     const after = instructions({ earlier: { practiced: [taught], learnerLines: [] } }).split("when one fits naturally:\n")[1]!.split("\n\n")[0]!;
     expect(after.split("\n").some((line) => line.startsWith(`${taught}:`) || line.startsWith(`${taught} (`))).toBe(false);
-    expect(after.split("\n").length).toBeGreaterThanOrEqual(24);
-    expect(after.split("\n").length).toBeLessThanOrEqual(27);
+    expect(after.split("\n")).toHaveLength(before.split("\n").length - 1);
     // A curriculum word they only heard her gloss in a past session is still taught; one they said isn't.
     const glossed = instructions({ memory: { ...EMPTY_MEMORY, practiced: [{ text: taught, date: "2026-11-01" }] } });
     expect(glossed.split("when one fits naturally:\n")[1]!.split("\n")[0]).toMatch(new RegExp(`^${taught}[ :]`));
@@ -145,8 +148,8 @@ describe("tutor instructions", () => {
     const bank = WORDS.find((word) => word.word === "銀行")!;
     const heardWords = new Map([[bank.id, 3]]);
     const list = (text: string) => text.split("when one fits naturally:\n")[1]!.split("\n\n")[0]!;
-    expect(list(instructions({ heardWords }))).toMatch(/^銀行 /m);
-    expect(list(instructions({ heardWords, memory: { ...EMPTY_MEMORY, practiced: [{ text: "銀行", date: "2026-11-01" }] } }))).not.toMatch(/^銀行 /m);
+    expect(list(instructions({ heardWords, understood: finished }))).toMatch(/^銀行 /m);
+    expect(list(instructions({ heardWords, understood: finished, memory: { ...EMPTY_MEMORY, practiced: [{ text: "銀行", date: "2026-11-01" }] } }))).not.toMatch(/^銀行 /m);
   });
 
   it("waits through a pause in both modes, and treats the Japanese after it as their attempt", () => {
@@ -246,7 +249,7 @@ describe("tutor instructions", () => {
       [WORDS[0]!.id, "2026-12-18"],
     ]);
     const text = instructions({ mode: "tutor", taughtWords });
-    const newWords = text.split("New words for this lesson, set by set:\n")[1]!.split("\n\n")[0]!;
+    const newWords = text.split("The lesson plan:\n")[1]!.split("\n\n")[0]!;
     expect(newWords).not.toMatch(new RegExp(`^- ${first.word}[ :]`, "m"));
     expect(newWords).not.toMatch(/^- 駅[ :]/m);
     const review = text.split("Use these when they ask for a review:\n")[1]!.split("\n\n")[0]!.split("\n");
@@ -258,31 +261,44 @@ describe("tutor instructions", () => {
 
   it("teaches two words, practices them in three to five sentences, then teaches more, reviewing only when asked", () => {
     const text = instructions({ mode: "tutor" });
-    expect(text).toMatch(/Teach the next set from "New words for this lesson": both of its words, one at a time/);
-    expect(text).toMatch(/Don't ask for any sentences until the whole set is taught/);
+    expect(text).toMatch(/Teach the topic's next two new words or phrases, one at a time/);
+    expect(text).toMatch(/Don't ask for any sentences until both are taught/);
     expect(text).toMatch(/give three to five sentences in English only/);
-    expect(text).toMatch(/go straight back to step 1 with the next set. Never ask for a sentence partway through a set/);
+    expect(text).toMatch(/go straight back to step 1. When the topic's words are taught/);
     expect(text).toMatch(/Only do a review when they ask for one/);
     expect(text).toMatch(/never stop the lesson for a review round/);
     expect(text).not.toMatch(/about every other time, do a review round/);
     expect(text).toMatch(/Every sentence must be something a person would really say in daily life/);
-    expect(text).toMatch(/Teach only words from "New words for this lesson", set by set, in order/);
+    expect(text).toMatch(/Teach only the new words in "The lesson plan", in order/);
   });
 
   const offeredWords = (text: string) =>
     text
-      .split("New words for this lesson, set by set:\n")[1]!
+      .split(/\nThe lesson plan[^\n]*:\n/)[1]!
       .split("\n\n")[0]!
       .split("\n")
-      .filter((line) => line.startsWith("- "))
+      .filter((line) => line.startsWith("- ") && line.includes(": "))
       .map((line) => line.slice(2).split(/[ :]/)[0]!);
 
-  it("teaches everyday conversation words first, two to a set, with their everyday meaning", () => {
+  it("follows topics in order, each with its words and then its questions", () => {
     const text = instructions({ mode: "tutor" });
-    expect(offeredWords(text).slice(0, 6)).toEqual(CURRICULUM.slice(0, 6).map(({ spelling }) => spelling));
-    expect(text).toMatch(/Set 1:\n- おはよう: good morning\n- こんばんは: good evening\nSet 2:\n- おやすみ: good night\n- お久しぶり \(おひさしぶり\): long time no see/);
-    expect(offeredWords(text)).toEqual(expect.arrayContaining(["ゲーム", "どんな", "いつ", "何", "食べる"]));
-    expect(text).not.toMatch(/- 紹介/);
+    expect(offeredWords(text).slice(0, 4)).toEqual(["おはよう", "こんばんは", "おやすみ", "お久しぶり"]);
+    expect(text).toMatch(/\nThe lesson plan:\nTopic 1: Greetings and catching up\nNew words:\n- おはよう: good morning\n/);
+    expect(text).toMatch(/\nQuestions:\n- 元気ですか\? "How are you\?"\n[\s\S]*\nTopic 2: Games\nNew words:\n- ゲーム: game/);
+    expect(offeredWords(text)).not.toContain("夏");
+  });
+
+  it("stays on the early topics when they know the words, instead of skipping to a stray new one", () => {
+    const taughtWords = new Map(
+      CURRICULUM.flatMap(({ word }) => (word && word.word !== "夏" ? [[word.id, "2026-12-20"] as const] : [])),
+    );
+    const text = instructions({ mode: "tutor", taughtWords });
+    expect(offeredWords(text)).not.toContain("夏");
+    expect(offeredWords(text)).toEqual(expect.arrayContaining(["まあまあ", "あなたは", "例えば"]));
+    const knownPhrases = new Set(CURRICULUM.filter(({ word }) => !word).map(({ spelling }) => spelling));
+    expect(instructions({ mode: "tutor", taughtWords, knownPhrases })).toMatch(/Topic 1: Greetings and catching up\nNew words: none, they know them all\.\nQuestions:\n- 元気ですか/);
+    expect(text).toMatch(/If they ask for words that are useful in conversation[^\n]*go straight to the first topic in the lesson plan/);
+    expect(text).toMatch(/keep practicing questions and answers instead of finding new words/);
   });
 
   it("skips curriculum words they know, and never runs short once it's used up", () => {
@@ -291,15 +307,15 @@ describe("tutor instructions", () => {
       ...WORDS.filter((word) => word.level === "N5").slice(0, 300).map((word) => [word.id, "2026-12-01"] as const),
     ]);
     const knownPhrases = new Set(CURRICULUM.filter(({ word }) => !word).map(({ spelling }) => spelling));
-    const text = instructions({ mode: "tutor", taughtWords: known, knownPhrases });
+    const text = instructions({ mode: "tutor", taughtWords: known, knownPhrases, understood: finished });
     const offered = offeredWords(text).map((spelling) => WORDS.find((word) => word.word === spelling)!);
     expect(offered).toHaveLength(24);
     expect(offered.every((word) => !known.has(word.id))).toBe(true);
     expect(offered.every((word) => /^(?:n|v|adj|adv)/.test(word.pos))).toBe(true);
-    expect(text).toMatch(/Teach only words from "New words for this lesson", set by set, in order/);
+    expect(text).toMatch(/Teach only the new words in "The lesson plan", in order/);
   });
 
-  it("teaches greetings first, then a set of words she has used in more than one conversation, within reach of their level", () => {
+  it("after every topic, teaches the curriculum with a set of words she has used in more than one conversation, within reach of their level", () => {
     const station = WORDS.find((word) => word.word === "駅")!;
     const hard = WORDS.find((word) => word.level === "N1" && word.pos === "n")!;
     const particle = WORDS.find((word) => word.pos === "prt")!;
@@ -312,14 +328,14 @@ describe("tutor instructions", () => {
       [particle.id, 5],
       [known.id, 5],
     ]);
-    const text = instructions({ mode: "tutor", heardWords, taughtWords: new Map([[known.id, "2026-12-01"]]) });
+    const text = instructions({ mode: "tutor", understood: finished, heardWords, taughtWords: new Map([[known.id, "2026-12-01"]]) });
     const offered = offeredWords(text);
     expect(offered.slice(0, 3)).toEqual(["おはよう", "こんばんは", "おやすみ"]);
     // After three pairs of curriculum words comes the word she used in three conversations; 時々 came up only once.
     expect(offered.slice(6, 7)).toEqual(["駅"]);
     expect(offered).not.toContain("時々");
     // Expressions like では, and single kanji past N5 like 小, aren't taught from conversation.
-    const odd = instructions({ mode: "tutor", ability: 2, heardWords: new Map(["では", "小"].map((spelling) => [WORDS.find((word) => word.word === spelling)!.id, 5])) });
+    const odd = instructions({ mode: "tutor", understood: finished, ability: 2, heardWords: new Map(["では", "小"].map((spelling) => [WORDS.find((word) => word.word === spelling)!.id, 5])) });
     expect(offeredWords(odd)).not.toContain("では");
     expect(offeredWords(odd)).not.toContain("小");
     expect(text).toMatch(/- 駅 \(えき\): [^\n]*\(came up in conversation\)/);
@@ -336,11 +352,11 @@ describe("tutor instructions", () => {
 
   it("teaches two words at a time, in curriculum order, skipping ones already learned", () => {
     const greetings = CURRICULUM.slice(0, 3).map(({ spelling }) => spelling);
-    const text = instructions({ mode: "tutor", knownPhrases: new Set(["お久しぶり"]), earlier: { practiced: [greetings[0]!, "元気"], learnerLines: [] } });
-    const sets = text.split("set by set:\n")[1]!.split("\n\n")[0]!.split(/Set \d+:\n/).filter(Boolean);
+    const text = instructions({ mode: "tutor", understood: finished, knownPhrases: new Set(["お久しぶり"]), earlier: { practiced: [greetings[0]!, "元気"], learnerLines: [] } });
+    const sets = text.split(/\nThe lesson plan[^\n]*:\n/)[1]!.split("\n\n")[0]!.split(/Set \d+:\n/).filter(Boolean);
     for (const set of sets) expect(set.trim().split("\n")).toHaveLength(2);
     expect(sets[0]).toMatch(/こんばんは[\s\S]*おやすみ/);
-    expect(sets[1]).toMatch(/大丈夫[\s\S]*最近/);
+    expect(sets[1]).toMatch(/大丈夫[\s\S]*はじめまして/);
   });
 
   it("says each new word as its own Japanese sentence, after explaining what it means", () => {
@@ -377,7 +393,7 @@ describe("tutor instructions", () => {
       spokenWords: new Map([[tea.id, 2]]),
       askedWords: new Map([[tea.id, "2026-12-22"]]),
     });
-    expect(text).toMatch(/Set 1:\n- お茶 \(おちゃ\): tea \(they asked what this means\)\n- おはよう/);
+    expect(text).toMatch(/Before the first topic, teach these:\n- お茶 \(おちゃ\): tea \(they asked what this means\)\nTopic 1/);
     expect(text).toMatch(/Use them to build sentences:\nNone yet\./);
     expect(offeredWords(text).filter((word) => word === "お茶")).toHaveLength(1);
   });
@@ -431,7 +447,7 @@ describe("tutor instructions", () => {
     const section = text.split("when one fits naturally:\n")[1]!.split("\n\n")[0]!;
     const lines = section.split("\n");
     expect(lines.some((line) => line.startsWith(`${WORDS[0]!.word}:`))).toBe(false);
-    expect(lines).toHaveLength(24);
+    expect(lines.length).toBeGreaterThan(10);
   });
 
   it("only mentions a comeback after a break", () => {

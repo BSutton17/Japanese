@@ -64,6 +64,21 @@ const SETS: readonly (readonly [string, string, string?])[][] = [
   [["兄", "my older brother"], ["姉", "my older sister"], ["弟", "my younger brother"]],
   [["病気", "sick, illness"], ["薬", "medicine"], ["頭", "head"]],
   [["スポーツ", "sports"], ["泳ぐ", "to swim"], ["走る", "to run"]],
+  // Phrases people answer with and keep a conversation going with, a set for each topic in scenes.ts.
+  [["まあまあ", "so-so, as in まあまあです", "まあまあ"], ["あなたは", "and you?, to ask the same question back", "あなたは"], ["もう一度お願いします", "one more time, please", "もういちどおねがいします"], ["ゆっくりお願いします", "slowly, please", "ゆっくりおねがいします"]],
+  [["例えば", "for example", "たとえば"], ["たまに", "once in a while", "たまに"], ["一人で", "by myself", "ひとりで"]],
+  [["一番好き", "like the most, as in ラーメンが一番好きです", "いちばんすき"], ["食べたことがあります", "I've eaten it before", "たべたことがあります"], ["食べたい", "want to eat, as in 寿司が食べたいです", "たべたい"]],
+  [["私も", "me too, as in 私もです", "わたしも"], ["あまり", "not much, as in あまり飲みません", "あまり"]],
+  [["だいたい", "usually, about, as in だいたい七時です", "だいたい"], ["それから", "and then, after that", "それから"]],
+  [["まだ分かりません", "I don't know yet", "まだわかりません"], ["特にありません", "nothing in particular", "とくにありません"], ["家にいました", "I stayed home", "いえにいました"]],
+  [["こちらこそ", "likewise, the pleasure is mine", "こちらこそ"], ["働いています", "I work, as in 店で働いています", "はたらいています"], ["住んでいます", "I live, as in 東京に住んでいます", "すんでいます"]],
+  [["最近始めました", "I started recently", "さいきんはじめました"], ["どう思いますか", "what do you think?", "どうおもいますか"]],
+  [["見たことがあります", "I've seen it before", "みたことがあります"], ["と思います", "I think, as in おもしろいと思います", "とおもいます"], ["おすすめ", "a recommendation, as in おすすめは何ですか", "おすすめ"]],
+  [["仲がいい", "close, get along well, as in 仲がいいです", "なかがいい"], ["近くに", "nearby, as in 近くに住んでいます", "ちかくに"]],
+  [["これにします", "I'll take this one", "これにします"], ["ちょうどいい", "just right", "ちょうどいい"]],
+  [["行ったことがあります", "I've been there before", "いったことがあります"], ["行ってみたい", "I'd like to try going, as in 京都に行ってみたいです", "いってみたい"], ["初めて", "for the first time", "はじめて"]],
+  [["のほうが好き", "like it more, as in 夏のほうが好きです", "のほうがすき"], ["そうでもない", "not really, as in そうでもないです", "そうでもない"]],
+  [["少しずつ", "little by little", "すこしずつ"], ["話せるようになりたい", "want to be able to speak, as in 日本語が話せるようになりたいです", "はなせるようになりたい"]],
   [["部屋", "room"], ["掃除", "cleaning, as in 掃除する"], ["洗濯", "laundry, as in 洗濯する"]],
 ];
 

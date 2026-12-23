@@ -7,7 +7,7 @@ import { questionAsked, repeatsQuestion } from "./scenes.js";
 import type { TalkTurn } from "./store.js";
 
 /** Raise this when matching changes, so conversations already saved are read again. */
-export const SPOKEN_MATCH_VERSION = 7;
+export const SPOKEN_MATCH_VERSION = 8;
 
 // Verbs and adjectives rarely appear in their dictionary form when spoken, so each also matches by the
 // stems its common forms start with: 行き(ます), 行っ(て), 行か(ない), 食べ(ます), 高く, 高かっ(た).
@@ -97,7 +97,7 @@ export function wordsIn(text: string): string[] {
 const ASKS_MEANING = /\bwhat\b.*\b(?:mean|meant|meaning)\b|\bmeaning of\b|意味/i;
 // Any sign they didn't follow her, including asking her to say it again.
 const LOST =
-  /\bwhat (?:were|are|did) you\b|\bwhat (?:sentence|question)\b|\b(?:don't|didn't|do not|can't|cannot) understand\b|\btrouble understanding\b|(?:分|わ)かりません|(?:分|わ)からない|もう一度/i;
+  /\bwhat (?:were|are|did) you\b|\bwhat (?:sentence|question)\b|\b(?:don't|didn't|do not|can't|cannot) understand\b|\btrouble understanding\b|(?<!まだ)(?:分|わ)かりません|(?:分|わ)からない|もう一度/i;
 
 function learnerText(turns: readonly TalkTurn[]): string {
   // Repeating a word to ask what it means isn't using it.

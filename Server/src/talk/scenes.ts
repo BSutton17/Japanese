@@ -11,7 +11,7 @@ import { CURRICULUM, type LessonWord } from "./curriculum.js";
  */
 export interface Scene {
   topic: string;
-  /** Curriculum spellings, in teaching order. */
+  /** Curriculum spellings, in teaching order: the words its questions need, then phrases to answer with. */
   words: readonly string[];
   questions: readonly SceneQuestion[];
 }
@@ -30,7 +30,7 @@ const scene = (topic: string, words: string, ...questions: [string, string][]): 
 export const SCENES: readonly Scene[] = [
   scene(
     "Greetings and catching up",
-    "おはよう こんばんは おやすみ お久しぶり 元気 大丈夫 最近 忙しい 今日 どう",
+    "おはよう こんばんは おやすみ お久しぶり 元気 大丈夫 最近 忙しい 今日 どう まあまあ あなたは もう一度お願いします ゆっくりお願いします",
     ["元気ですか?", "How are you?"],
     ["最近、忙しいですか?", "Have you been busy lately?"],
     ["今日は忙しいですか?", "Are you busy today?"],
@@ -38,7 +38,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Games",
-    "ゲーム 好き どんな いつ よく 誰",
+    "ゲーム 好き どんな いつ よく 誰 例えば たまに 一人で",
     ["ゲームが好きですか?", "Do you like games?"],
     ["どんなゲームが好きですか?", "What kind of games do you like?"],
     ["よくゲームをしますか?", "Do you play games often?"],
@@ -47,7 +47,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Food",
-    "何 食べる 食べ物 おいしい 肉 魚 料理 昨日",
+    "何 食べる 食べ物 おいしい 肉 魚 料理 昨日 一番好き 食べたことがあります 食べたい",
     ["何を食べますか?", "What do you eat?"],
     ["どんな食べ物が好きですか?", "What kind of food do you like?"],
     ["肉が好きですか、魚が好きですか?", "Do you like meat, or fish?"],
@@ -57,7 +57,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Drinks",
-    "飲む お茶 水 冷たい 他に",
+    "飲む お茶 水 冷たい 他に 私も あまり",
     ["何を飲みますか?", "What do you drink?"],
     ["お茶が好きですか?", "Do you like tea?"],
     ["冷たいお茶が好きですか?", "Do you like cold tea?"],
@@ -65,7 +65,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Daily routine",
-    "朝 夜 起きる 寝る 何時 いつも",
+    "朝 夜 起きる 寝る 何時 いつも だいたい それから",
     ["朝、何時に起きますか?", "What time do you wake up in the morning?"],
     ["夜、何時に寝ますか?", "What time do you go to bed at night?"],
     ["朝、何を食べますか?", "What do you eat in the morning?"],
@@ -74,7 +74,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "The weekend",
-    "週末 暇 明日 行く どこ 休む",
+    "週末 暇 明日 行く どこ 休む まだ分かりません 特にありません 家にいました",
     ["週末、何をしますか?", "What do you do on the weekend?"],
     ["週末は暇ですか?", "Are you free on the weekend?"],
     ["明日、どこに行きますか?", "Where are you going tomorrow?"],
@@ -83,7 +83,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Meeting someone",
-    "はじめまして よろしく 名前 仕事 楽しい 家 またね",
+    "はじめまして よろしく 名前 仕事 楽しい 家 またね こちらこそ 働いています 住んでいます",
     ["お名前は何ですか?", "What's your name?"],
     ["お仕事は何ですか?", "What's your job?"],
     ["仕事は楽しいですか?", "Is your work fun?"],
@@ -91,7 +91,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Hobbies and music",
-    "趣味 音楽 聞く 遊ぶ",
+    "趣味 音楽 聞く 遊ぶ 最近始めました どう思いますか",
     ["趣味は何ですか?", "What are your hobbies?"],
     ["音楽が好きですか?", "Do you like music?"],
     ["どんな音楽を聞きますか?", "What kind of music do you listen to?"],
@@ -99,7 +99,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Movies",
-    "映画 見る おもしろい 一緒",
+    "映画 見る おもしろい 一緒 見たことがあります と思います おすすめ",
     ["映画が好きですか?", "Do you like movies?"],
     ["どんな映画を見ますか?", "What kind of movies do you watch?"],
     ["最近、何を見ましたか?", "What have you watched lately?"],
@@ -108,7 +108,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Friends and family",
-    "友達 家族 会う 犬 猫",
+    "友達 家族 会う 犬 猫 仲がいい 近くに",
     ["友達とよく遊びますか?", "Do you hang out with friends often?"],
     ["友達と何をしますか?", "What do you do with your friends?"],
     ["いつ友達に会いますか?", "When do you see your friends?"],
@@ -117,7 +117,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Shopping",
-    "買う 店 欲しい 高い 安い いくら",
+    "買う 店 欲しい 高い 安い いくら これにします ちょうどいい",
     ["何を買いましたか?", "What did you buy?"],
     ["どこで買いましたか?", "Where did you buy it?"],
     ["高かったですか?", "Was it expensive?"],
@@ -126,7 +126,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Traveling to Japan",
-    "旅行 日本 来年 電車 楽しみ",
+    "旅行 日本 来年 電車 楽しみ 行ったことがあります 行ってみたい 初めて",
     ["旅行が好きですか?", "Do you like traveling?"],
     ["日本に行きたいですか?", "Do you want to go to Japan?"],
     ["いつ日本に行きますか?", "When are you going to Japan?"],
@@ -135,7 +135,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Weather and seasons",
-    "天気 暑い 寒い 夏 冬",
+    "天気 暑い 寒い 夏 冬 のほうが好き そうでもない",
     ["今日は暑いですか?", "Is it hot today?"],
     ["今日の天気はどうですか?", "How's the weather today?"],
     ["夏が好きですか、冬が好きですか?", "Do you like summer, or winter?"],
@@ -143,7 +143,7 @@ export const SCENES: readonly Scene[] = [
   ),
   scene(
     "Learning Japanese",
-    "日本語 勉強 毎日 難しい 簡単 どうして",
+    "日本語 勉強 毎日 難しい 簡単 どうして 少しずつ 話せるようになりたい",
     ["毎日、日本語を勉強しますか?", "Do you study Japanese every day?"],
     ["日本語は難しいですか?", "Is Japanese difficult?"],
     ["いつ勉強しますか?", "When do you study?"],
@@ -157,9 +157,12 @@ export function sceneWords({ words }: Scene): LessonWord[] {
   return words.map((spelling) => BY_SPELLING.get(spelling)).filter((entry): entry is LessonWord => Boolean(entry));
 }
 
-/** Topics with a question they haven't yet understood and answered, in order. */
+// Not all of them, so one question that keeps being misheard can't hold lessons on the same topic.
+const SHARE_TO_FINISH = 0.6;
+
+/** Topics where they don't yet understand and answer most of the questions, in order. */
 export function openScenes(understood: ReadonlySet<string>): Scene[] {
-  return SCENES.filter(({ questions }) => questions.some(({ japanese }) => !understood.has(japanese)));
+  return SCENES.filter(({ questions }) => questions.filter(({ japanese }) => understood.has(japanese)).length < questions.length * SHARE_TO_FINISH);
 }
 
 /** Without punctuation, spaces, or は, which she adds and drops freely, as in 朝は何時に起きますか. */

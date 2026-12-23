@@ -506,20 +506,20 @@ describe("talk routes", () => {
     expect(memory.wordsFromTalk).toEqual({ count: 3, recent: ["図書館", "駅"] });
   });
 
-  it("teach in tutoring, after the first greetings, the words she used in more than one saved conversation", async () => {
+  it("drop a question from the lesson plan once they've answered it in a saved conversation", async () => {
     const { app, post, signIn, talk } = setup();
     const Cookie = await signIn();
-    for (const id of ["session-12345", "session-67890"]) {
-      await app.request(`/api/talk/sessions/${id}`, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", Cookie },
-        body: JSON.stringify({ ...session, id, turns: [{ role: "tutor", text: "昨日、映画を見ましたか？" }, { role: "learner", text: "えっと" }] }),
-      });
-    }
     await post("/talk/token", { mode: "tutor" }, Cookie);
-    const instructions = talk.tokenRequests[0]!.instructions;
-    expect(instructions).toMatch(/Set 1:\n- おはよう/);
-    expect(instructions).toMatch(/Set 4:\n- [^\n]*\(came up in conversation\)/);
+    await app.request("/api/talk/sessions/session-12345", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie },
+      body: JSON.stringify({ ...session, turns: [{ role: "tutor", text: "こんばんは！元気ですか？" }, { role: "learner", text: "はい、元気です。" }] }),
+    });
+    await post("/talk/token", { mode: "tutor" }, Cookie);
+    const plans = talk.tokenRequests.map(({ instructions }) => instructions.split("\nThe lesson plan:\n")[1]!);
+    expect(plans[0]).toMatch(/^- 元気ですか\?/m);
+    expect(plans[1]).not.toMatch(/^- 元気ですか\?/m);
+    expect(plans[1]).toMatch(/^- 最近、忙しいですか\?/m);
   });
 
   it("reject an unknown mode", async () => {

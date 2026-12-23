@@ -50,8 +50,20 @@ describe("topics tutoring and conversation share", () => {
     for (const { japanese, english } of SCENES.slice(0, 2).flatMap(({ questions }) => questions)) {
       for (const text of [tutor, conversation]) expect(text).toContain(`- ${japanese} "${english}"`);
     }
-    expect(tutor).toMatch(/ask two or three questions from the list, one at a time, in Japanese only/);
+    expect(tutor).toMatch(/ask two or three of the topic's questions, one at a time, in Japanese only/);
     expect(conversation).toMatch(/Start from "Questions they've understood from you before"/);
+  });
+
+  it("finish once most of their questions are understood, so one misheard question can't hold them back", () => {
+    const [, games] = SCENES;
+    const some = (count: number) => new Set(games!.questions.slice(0, count).map(({ japanese }) => japanese));
+    expect(openScenes(some(2))).toContain(games);
+    expect(openScenes(some(3))).not.toContain(games);
+  });
+
+  it("don't take まだ分かりません, a real answer, as being lost", () => {
+    const question = "週末、何をしますか?";
+    expect(questionsAnswered([her(question), them("まだ分かりません。")]).understood).toEqual([question]);
   });
 
   it("move on once a topic's questions are understood, and let conversation lean on them", () => {
@@ -59,7 +71,7 @@ describe("topics tutoring and conversation share", () => {
     expect(openScenes(understood)[0]).toBe(SCENES[1]);
     const text = instructions({ understood });
     expect(text.split("Questions they've understood from you before:\n")[1]!.split("\n\n")[0]!.split("\n")).toHaveLength(understood.size);
-    expect(instructions({ mode: "tutor", understood })).toMatch(/set by set:\nSet 1:\n- ゲーム: game/);
-    expect(instructions({ mode: "tutor", understood: all })).not.toMatch(/topic by topic:/);
+    expect(instructions({ mode: "tutor", understood })).toMatch(/The lesson plan:\nTopic 1: Games\nNew words:\n- ゲーム: game/);
+    expect(instructions({ mode: "tutor", understood: all })).toMatch(/They've finished every topic/);
   });
 });
