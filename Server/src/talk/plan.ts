@@ -1,6 +1,9 @@
 export type AiPlan = "free" | "paid";
 
-export const MONTHLY_BUDGET_USD = 15;
+export const MONTHLY_BUDGET_USD = 20;
+
+/** The learner restarted the count here after adding credit, so earlier conversations don't count toward the limit. */
+export const BUDGET_COUNTED_FROM = new Date("2026-12-23T18:00:00Z");
 
 // Gemini 3.8 Live's paid prices, in dollars per million tokens.
 const PRICE_PER_MILLION = { textIn: 0.75, audioIn: 3, textOut: 4.5, audioOut: 12 };

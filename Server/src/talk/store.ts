@@ -1,6 +1,6 @@
 import { getDb } from "../db.js";
 import { EMPTY_MEMORY, type TutorMemory } from "./memory.js";
-import { NO_USAGE, type AiPlan, type TalkUsage } from "./plan.js";
+import { BUDGET_COUNTED_FROM, NO_USAGE, type AiPlan, type TalkUsage } from "./plan.js";
 import type { TalkMode } from "./prompt.js";
 import { combineRecords, SPOKEN_MATCH_VERSION, voiceRecord, type VoiceRecord, type VoiceWords } from "./spoken.js";
 import type { DailyTopic } from "./topics.js";
@@ -117,7 +117,7 @@ export const mongoTalkStore: TalkStore = {
     const db = await getDb();
     const docs = await db
       .collection<TalkDoc>("talkSessions")
-      .find({ plan: "paid", localDate: { $regex: `^${month}-` } }, { projection: { usage: 1, seconds: 1 } })
+      .find({ plan: "paid", localDate: { $regex: `^${month}-` }, startedAt: { $gte: BUDGET_COUNTED_FROM } }, { projection: { usage: 1, seconds: 1 } })
       .toArray();
     const usage = { ...NO_USAGE };
     let seconds = 0;

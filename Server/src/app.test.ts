@@ -686,16 +686,16 @@ describe("AI plan", () => {
     const Cookie = await signIn();
     talk.spentUsage = { textIn: 0, audioIn: 1_000_000, textOut: 0, audioOut: 0 };
     const report = (await (await app.request("/api/talk/plan?today=2026-11-05", { headers: { Cookie } })).json()) as { month: unknown };
-    expect(report.month).toEqual({ spent: 3, minutes: 10, budget: 15 });
+    expect(report.month).toEqual({ spent: 3, minutes: 10, budget: 20 });
   });
 
   it("stops new paid conversations at the monthly limit, but not reconnects or free ones", async () => {
     const { post, signIn, talk } = setup();
     const Cookie = await signIn();
-    talk.spentUsage = { textIn: 0, audioIn: 5_000_000, textOut: 0, audioOut: 0 };
+    talk.spentUsage = { textIn: 0, audioIn: 7_000_000, textOut: 0, audioOut: 0 };
     const stopped = await post("/talk/token", {}, Cookie);
     expect(stopped.status).toBe(409);
-    expect(await stopped.text()).toMatch(/\$15 paid limit/);
+    expect(await stopped.text()).toMatch(/\$20 paid limit/);
     expect((await post("/talk/token", { plan: "paid", handle: "resume-me" }, Cookie)).status).toBe(200);
     talk.plan = "free";
     expect((await post("/talk/token", {}, Cookie)).status).toBe(200);
