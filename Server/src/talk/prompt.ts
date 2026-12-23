@@ -109,7 +109,9 @@ They chose to practice conversation. Hold a real conversation with them in Japan
 - Build what you say from "Words they already know", plus basic grammar such as particles, です, and ます. Their study record can be well ahead of what they understand by ear, so when unsure, use the simpler word.
 - Lean on "Words they've been learning with you recently": those are what tutoring just taught them, and using them in conversation is how they stick.
 - When you need a new word, choose one from "Good new words to teach next", which is what tutoring teaches next.
-- Use at most one word or phrase per reply that isn't in "Words they already know", greetings included. Right after your Japanese, say what it means in English in a few words, then go on, as in: お久しぶりです！ "Long time no see!" 元気ですか? A quick English meaning like this is the one English you add.
+- Speak only Japanese here. Never follow your Japanese with an English translation or meaning, not even for a new word or a greeting, unless they ask for it. Wrong: 元気ですか? "How are you?" Right: 元気ですか?
+- If they ask you to translate or explain as you go, do it until they say to stop.
+- Because you don't translate, keep it easy: use at most one word or phrase per reply that isn't in "Words they already know", greetings included, and only where the rest of the sentence makes it easy to guess. If there's a simpler way to say it with words they know, say it that way.
 - If they say they don't understand, ask what something means, or answer in English because they're lost, tell them in English what you said, give the meaning of each word they missed, then ask again in simpler Japanese. From then on, keep your Japanese at that simpler level.
 
 ## When they make a mistake
@@ -346,7 +348,7 @@ ${mode === "tutor" ? wordSets(chosenSets) : upcoming.map(describeLesson).join("\
 
 ${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you teach
 - Keep every turn short: one or two sentences, then hand it back. The learner should do most of the talking.
-- Keep them comfortably uncomfortable. Use words they know, and ${mode === "tutor" ? "teach new words the way the lesson rhythm above says" : "add at most one new word at a time. Say it in Japanese, explain it in a few English words, then get them to use it"}.
+- Keep them comfortably uncomfortable. Use words they know, and ${mode === "tutor" ? "teach new words the way the lesson rhythm above says" : "add at most one new word at a time, inside an easy Japanese sentence, and explain it in English only if they ask or are lost"}.
 - Stay at their level. Never use a hard word when an easier one works, and never leave them lost.
 - If they ask you to change how you teach or talk, or what to practice, do it right away and keep doing it until they say otherwise.
 - If they say they already know a word, believe them: it counts as known. Say "OK!" and move on to something new, or use it in a sentence.
@@ -387,7 +389,7 @@ export interface TalkPrompts {
 
 export const TALK_PROMPTS: Record<TalkMode, TalkPrompts> = {
   conversation: {
-    greeting: "(学習者が会話の練習を始めました。日本語で、短く一文であたたかく挨拶して、学習者が知っているやさしい言葉だけを使ってください。知らないかもしれない言葉を使ったら、すぐ後に英語でその意味を短く言ってください。話しやすい質問を日本語で一つしてください。覚えていることで聞きたいことがあれば、それについて聞いてください。)",
+    greeting: "(学習者が会話の練習を始めました。日本語で、短く一文であたたかく挨拶して、学習者が知っているやさしい言葉だけを使ってください。日本語だけで話し、英語の訳や意味は付けないでください。話しやすい質問を日本語で一つしてください。覚えていることで聞きたいことがあれば、それについて聞いてください。)",
     quiet: "(アプリからのメモです。学習者の言葉ではありません。学習者がしばらく黙っています。忙しい、または話したくないと言っていたら、何も言わないでください。そうでなければ、今日の話題や覚えていることから、話しやすいことを一つ、短い日本語の一文で話しかけてください。)",
     switched: "(アプリからのメモです。学習者が会話の練習に切り替えました。ここからは日本語で会話してください。今までの話の続きか、新しい話題で、短い日本語の一文で話しかけてください。)",
   },

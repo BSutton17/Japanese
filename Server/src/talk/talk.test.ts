@@ -39,11 +39,14 @@ describe("tutor instructions", () => {
     }
   });
 
-  it("keeps conversation to words they know, and explains any new word in English", () => {
+  it("keeps conversation to words they know, and never translates unless they ask or are lost", () => {
     const text = instructions();
     expect(text).toMatch(/Build what you say from "Words they already know"/);
     expect(text).toMatch(/at most one word or phrase per reply that isn't in "Words they already know", greetings included/);
-    expect(text).toMatch(/お久しぶりです！ "Long time no see!"/);
+    expect(text).toMatch(/Never follow your Japanese with an English translation or meaning[^\n]*unless they ask for it/);
+    expect(text).toMatch(/explain it in English only if they ask or are lost/);
+    expect(text).not.toMatch(/Long time no see!/);
+    expect(TALK_PROMPTS.conversation.greeting).toMatch(/英語の訳や意味は付けないで/);
     expect(text).toMatch(/If they say they don't understand[^\n]*tell them in English what you said, give the meaning of each word they missed, then ask again in simpler Japanese/);
     expect(TALK_PROMPTS.conversation.greeting).toMatch(/やさしい言葉だけ/);
     expect(instructions({ mode: "tutor" })).not.toMatch(/## Making sure they understand you/);
