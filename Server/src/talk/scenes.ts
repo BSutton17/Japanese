@@ -1,0 +1,180 @@
+import { CURRICULUM, type LessonWord } from "./curriculum.js";
+
+/**
+ * What tutoring and conversation share. Each topic has the words it needs and the questions Yuki asks
+ * about it. Tutoring teaches the words, then has the learner hear and answer those same questions, and
+ * conversation is built from the ones they've practiced. Without this, tutoring only ever had them
+ * turn English into Japanese, which doesn't prepare anyone to understand a question.
+ *
+ * Questions use only plain polite forms. Raise SPOKEN_MATCH_VERSION after changing one, so saved
+ * conversations are checked for it.
+ */
+export interface Scene {
+  topic: string;
+  /** Curriculum spellings, in teaching order. */
+  words: readonly string[];
+  questions: readonly SceneQuestion[];
+}
+
+export interface SceneQuestion {
+  japanese: string;
+  english: string;
+}
+
+const scene = (topic: string, words: string, ...questions: [string, string][]): Scene => ({
+  topic,
+  words: words.split(" "),
+  questions: questions.map(([japanese, english]) => ({ japanese, english })),
+});
+
+export const SCENES: readonly Scene[] = [
+  scene(
+    "Greetings and catching up",
+    "おはよう こんばんは おやすみ お久しぶり 元気 大丈夫 最近 忙しい 今日 どう",
+    ["元気ですか?", "How are you?"],
+    ["最近、忙しいですか?", "Have you been busy lately?"],
+    ["今日は忙しいですか?", "Are you busy today?"],
+    ["最近、どうですか?", "How have things been lately?"],
+  ),
+  scene(
+    "Games",
+    "ゲーム 好き どんな いつ よく 誰",
+    ["ゲームが好きですか?", "Do you like games?"],
+    ["どんなゲームが好きですか?", "What kind of games do you like?"],
+    ["よくゲームをしますか?", "Do you play games often?"],
+    ["いつゲームをしますか?", "When do you play games?"],
+    ["誰とゲームをしますか?", "Who do you play games with?"],
+  ),
+  scene(
+    "Food",
+    "何 食べる 食べ物 おいしい 肉 魚 料理 昨日",
+    ["何を食べますか?", "What do you eat?"],
+    ["どんな食べ物が好きですか?", "What kind of food do you like?"],
+    ["肉が好きですか、魚が好きですか?", "Do you like meat, or fish?"],
+    ["昨日、何を食べましたか?", "What did you eat yesterday?"],
+    ["おいしかったですか?", "Was it good?"],
+    ["よく料理をしますか?", "Do you cook often?"],
+  ),
+  scene(
+    "Drinks",
+    "飲む お茶 水 冷たい 他に",
+    ["何を飲みますか?", "What do you drink?"],
+    ["お茶が好きですか?", "Do you like tea?"],
+    ["冷たいお茶が好きですか?", "Do you like cold tea?"],
+    ["他に何を飲みますか?", "What else do you drink?"],
+  ),
+  scene(
+    "Daily routine",
+    "朝 夜 起きる 寝る 何時 いつも",
+    ["朝、何時に起きますか?", "What time do you wake up in the morning?"],
+    ["夜、何時に寝ますか?", "What time do you go to bed at night?"],
+    ["朝、何を食べますか?", "What do you eat in the morning?"],
+    ["いつも何時に起きますか?", "What time do you usually wake up?"],
+    ["夜、何をしますか?", "What do you do at night?"],
+  ),
+  scene(
+    "The weekend",
+    "週末 暇 明日 行く どこ 休む",
+    ["週末、何をしますか?", "What do you do on the weekend?"],
+    ["週末は暇ですか?", "Are you free on the weekend?"],
+    ["明日、どこに行きますか?", "Where are you going tomorrow?"],
+    ["昨日、何をしましたか?", "What did you do yesterday?"],
+    ["どこに行きましたか?", "Where did you go?"],
+  ),
+  scene(
+    "Meeting someone",
+    "はじめまして よろしく 名前 仕事 楽しい 家 またね",
+    ["お名前は何ですか?", "What's your name?"],
+    ["お仕事は何ですか?", "What's your job?"],
+    ["仕事は楽しいですか?", "Is your work fun?"],
+    ["家はどこですか?", "Where is your home?"],
+  ),
+  scene(
+    "Hobbies and music",
+    "趣味 音楽 聞く 遊ぶ",
+    ["趣味は何ですか?", "What are your hobbies?"],
+    ["音楽が好きですか?", "Do you like music?"],
+    ["どんな音楽を聞きますか?", "What kind of music do you listen to?"],
+    ["いつ音楽を聞きますか?", "When do you listen to music?"],
+  ),
+  scene(
+    "Movies",
+    "映画 見る おもしろい 一緒",
+    ["映画が好きですか?", "Do you like movies?"],
+    ["どんな映画を見ますか?", "What kind of movies do you watch?"],
+    ["最近、何を見ましたか?", "What have you watched lately?"],
+    ["おもしろかったですか?", "Was it interesting?"],
+    ["誰と一緒に見ましたか?", "Who did you watch it with?"],
+  ),
+  scene(
+    "Friends and family",
+    "友達 家族 会う 犬 猫",
+    ["友達とよく遊びますか?", "Do you hang out with friends often?"],
+    ["友達と何をしますか?", "What do you do with your friends?"],
+    ["いつ友達に会いますか?", "When do you see your friends?"],
+    ["家族は元気ですか?", "How is your family?"],
+    ["犬が好きですか、猫が好きですか?", "Do you like dogs, or cats?"],
+  ),
+  scene(
+    "Shopping",
+    "買う 店 欲しい 高い 安い いくら",
+    ["何を買いましたか?", "What did you buy?"],
+    ["どこで買いましたか?", "Where did you buy it?"],
+    ["高かったですか?", "Was it expensive?"],
+    ["いくらでしたか?", "How much was it?"],
+    ["何が欲しいですか?", "What do you want to get?"],
+  ),
+  scene(
+    "Traveling to Japan",
+    "旅行 日本 来年 電車 楽しみ",
+    ["旅行が好きですか?", "Do you like traveling?"],
+    ["日本に行きたいですか?", "Do you want to go to Japan?"],
+    ["いつ日本に行きますか?", "When are you going to Japan?"],
+    ["日本で何をしたいですか?", "What do you want to do in Japan?"],
+    ["日本で何を食べたいですか?", "What do you want to eat in Japan?"],
+  ),
+  scene(
+    "Weather and seasons",
+    "天気 暑い 寒い 夏 冬",
+    ["今日は暑いですか?", "Is it hot today?"],
+    ["今日の天気はどうですか?", "How's the weather today?"],
+    ["夏が好きですか、冬が好きですか?", "Do you like summer, or winter?"],
+    ["冬は寒いですか?", "Is it cold in winter?"],
+  ),
+  scene(
+    "Learning Japanese",
+    "日本語 勉強 毎日 難しい 簡単 どうして",
+    ["毎日、日本語を勉強しますか?", "Do you study Japanese every day?"],
+    ["日本語は難しいですか?", "Is Japanese difficult?"],
+    ["いつ勉強しますか?", "When do you study?"],
+    ["どうして日本語を勉強しますか?", "Why do you study Japanese?"],
+  ),
+];
+
+const BY_SPELLING = new Map(CURRICULUM.map((entry) => [entry.spelling, entry]));
+
+export function sceneWords({ words }: Scene): LessonWord[] {
+  return words.map((spelling) => BY_SPELLING.get(spelling)).filter((entry): entry is LessonWord => Boolean(entry));
+}
+
+/** Topics with a question they haven't yet understood and answered, in order. */
+export function openScenes(understood: ReadonlySet<string>): Scene[] {
+  return SCENES.filter(({ questions }) => questions.some(({ japanese }) => !understood.has(japanese)));
+}
+
+/** Without punctuation, spaces, or は, which she adds and drops freely, as in 朝は何時に起きますか. */
+function plain(text: string): string {
+  return text.replace(/[\s、。,.?？!！「」は]/g, "");
+}
+
+const PLAIN_QUESTIONS = SCENES.flatMap(({ questions }) => questions.map(({ japanese }) => ({ japanese, text: plain(japanese) })));
+
+/** The practiced questions her line ends with. Only the longest counts, since 何を食べますか is inside 朝、何を食べますか. */
+export function questionAsked(line: string): string | undefined {
+  const text = plain(line);
+  return PLAIN_QUESTIONS.filter((question) => text.endsWith(question.text)).sort((a, b) => b.text.length - a.text.length)[0]?.japanese;
+}
+
+export function repeatsQuestion(reply: string, question: string): boolean {
+  return plain(reply).includes(plain(question));
+}

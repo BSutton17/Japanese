@@ -3,10 +3,11 @@ import { CURRICULUM_PHRASES } from "./curriculum.js";
 import type { Word } from "../vocab/types.js";
 import { WORDS } from "../vocab/words.js";
 import { simplifyRomaji, toRomaji } from "./romaji.js";
+import { questionAsked, repeatsQuestion } from "./scenes.js";
 import type { TalkTurn } from "./store.js";
 
 /** Raise this when matching changes, so conversations already saved are read again. */
-export const SPOKEN_MATCH_VERSION = 6;
+export const SPOKEN_MATCH_VERSION = 7;
 
 // Verbs and adjectives rarely appear in their dictionary form when spoken, so each also matches by the
 // stems its common forms start with: 行き(ます), 行っ(て), 行か(ない), 食べ(ます), 高く, 高かっ(た).
@@ -19,8 +20,8 @@ const HAS_KANJI = /[\u3400-\u9fff\uf900-\ufaff々]/;
 const MIN_KANA_STEM_LENGTH = 3;
 // Kana readings this short turn up inside too many other words to mean anything on their own.
 const MIN_READING_LENGTH = 3;
-// Endings that are also some rare word's reading, as ました is 真下's. とって is in とっても, and is also 取っ手's.
-const GRAMMAR_ENDINGS = new Set(["ました", "ません", "ましょう", "でした", "でしょう", "だった", "ですか", "ですね", "ですよ", "とって"]);
+// Endings that are also some rare word's reading, as ました is 真下's. とって is in とっても, and is also 取っ手's. 何で is nearly always 何ですか, and したい is 死体's.
+const GRAMMAR_ENDINGS = new Set(["ました", "ません", "ましょう", "でした", "でしょう", "だった", "ですか", "ですね", "ですよ", "とって", "何で", "したい"]);
 
 function stems(spelling: string, pos: string): string[] {
   const base = spelling.slice(0, -1);
@@ -57,7 +58,7 @@ function buildForms(): { forms: Map<string, string>; longest: number } {
   for (const word of WORDS) {
     for (const spelling of spellingsOf(word)) {
       const stemmed = stems(spelling, word.pos).filter((stem) => HAS_KANJI.test(stem) || stem.length >= MIN_KANA_STEM_LENGTH);
-      for (const form of [spelling, ...stemmed]) if (usable(form) && !forms.has(form)) forms.set(form, word.id);
+      for (const form of [spelling, ...stemmed]) if (usable(form) && !GRAMMAR_ENDINGS.has(form) && !forms.has(form)) forms.set(form, word.id);
     }
   }
   const longest = Math.max(...[...forms.keys()].map((form) => form.length));
@@ -226,6 +227,29 @@ export interface VoiceRecord {
   /** Times they spoke in Japanese conversation, and how many of those showed they were lost. */
   lines?: number;
   lost?: number;
+  /** The practiced questions she asked: ones they answered, and ones that lost them. From version 7. */
+  understood?: string[];
+  missed?: string[];
+}
+
+const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff]/;
+// "Good! Now listen." can come before a question. More English than that is probably explaining it.
+const MAX_ENGLISH_WORDS_BEFORE_QUESTION = 5;
+
+/** Which practiced questions they understood by ear, going by how they replied the last time each was asked. */
+export function questionsAnswered(turns: readonly TalkTurn[]): { understood: string[]; missed: string[] } {
+  const results = new Map<string, boolean>();
+  turns.forEach((turn, index) => {
+    if (turn.role !== "tutor") return;
+    const question = questionAsked(turn.text);
+    const reply = turns[index + 1];
+    if (!question || reply?.role !== "learner") return;
+    if (LOST.test(reply.text) || ASKS_MEANING.test(reply.text) || repeatsQuestion(reply.text, question)) results.set(question, false);
+    // Answering after she's just explained it in English doesn't show they could follow it.
+    else if (JAPANESE.test(reply.text) && (turn.text.match(/[A-Za-z']+/g) ?? []).length <= MAX_ENGLISH_WORDS_BEFORE_QUESTION) results.set(question, true);
+  });
+  const those = (value: boolean) => [...results].filter(([, understood]) => understood === value).map(([question]) => question);
+  return { understood: those(true), missed: those(false) };
 }
 
 /** Set phrases from the curriculum that she taught or they said, by their spelling. */
@@ -241,7 +265,7 @@ export function idsHeard(turns: readonly TalkTurn[]): string[] {
 }
 
 export function voiceRecord(turns: readonly TalkTurn[]): VoiceRecord {
-  return { said: wordsSaid(turns), taught: idsTaught(turns), known: idsClaimedKnown(turns), phrases: phrasesIn(turns), heard: idsHeard(turns), asked: idsAsked(turns), ...followed(turns) };
+  return { said: wordsSaid(turns), taught: idsTaught(turns), known: idsClaimedKnown(turns), phrases: phrasesIn(turns), heard: idsHeard(turns), asked: idsAsked(turns), ...followed(turns), ...questionsAnswered(turns) };
 }
 
 /** Everything the saved conversations show about their vocabulary, by word id. */
@@ -260,6 +284,8 @@ export interface VoiceWords {
   asked: Map<string, string>;
   /** Whether they've been lost often in their latest conversations. */
   struggling: boolean;
+  /** Practiced questions they understood the last time she asked. */
+  understood: Set<string>;
 }
 
 // Judged on the latest conversations only, so she gets harder again as they start to follow.
@@ -267,17 +293,19 @@ const RECENT_CONVERSATIONS = 3;
 const MIN_LINES_TO_JUDGE = 6;
 const STRUGGLING_SHARE = 0.15;
 
-export const NO_VOICE_WORDS: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set(), heard: new Map(), asked: new Map(), struggling: false };
+export const NO_VOICE_WORDS: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set(), heard: new Map(), asked: new Map(), struggling: false, understood: new Set() };
 
 /** Records must be in the order the conversations happened, oldest first. */
 export function combineRecords(records: readonly { date: string; record: VoiceRecord }[]): VoiceWords {
-  const words: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set(), heard: new Map(), asked: new Map(), struggling: false };
+  const words: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set(), heard: new Map(), asked: new Map(), struggling: false, understood: new Set() };
   for (const { date, record } of records) {
     for (const id of new Set(record.said)) words.said.set(id, (words.said.get(id) ?? 0) + 1);
     for (const id of record.taught) if ((words.taught.get(id) ?? "") < date) words.taught.set(id, date);
     for (const id of record.known) words.known.add(id);
     for (const phrase of record.phrases ?? []) words.phrases.add(phrase);
     for (const id of new Set(record.heard ?? [])) words.heard.set(id, (words.heard.get(id) ?? 0) + 1);
+    for (const question of record.missed ?? []) words.understood.delete(question);
+    for (const question of record.understood ?? []) words.understood.add(question);
     // Being taught it in a later conversation, or saying they know it, settles a word they asked about.
     for (const id of [...record.taught, ...record.known]) words.asked.delete(id);
     for (const id of record.asked ?? []) if (!record.known.includes(id)) words.asked.set(id, date);

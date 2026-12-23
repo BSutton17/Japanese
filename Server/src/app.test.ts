@@ -110,7 +110,7 @@ function setup() {
       const saved = combineRecords(talk.saved.map((session) => ({ date: session.localDate, record: voiceRecord(session.turns) })));
       const said = new Map(talk.spoken);
       for (const [id, count] of saved.said) said.set(id, (said.get(id) ?? 0) + count);
-      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known, phrases: saved.phrases, heard: saved.heard, asked: saved.asked, struggling: saved.struggling };
+      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known, phrases: saved.phrases, heard: saved.heard, asked: saved.asked, struggling: saved.struggling, understood: saved.understood };
     },
   };
   const app = createApp({
@@ -840,6 +840,7 @@ describe("daily topics", () => {
     await post("/talk/prepare", { today: "2026-11-05" }, Cookie);
     await post("/talk/prepare", { today: "2026-11-05" }, Cookie);
     expect(talk.topicRequests).toBe(1);
+    talk.memory = { ...EMPTY_MEMORY, speakingAbility: 2 };
     await post("/talk/token", { today: "2026-11-05" }, Cookie);
     expect(talk.tokenRequests[0]?.instructions).toMatch(/Happy otters: Otters held hands\./);
   });

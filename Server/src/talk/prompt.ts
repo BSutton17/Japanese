@@ -1,6 +1,7 @@
 import type { Card } from "ts-fsrs";
 import { nextNewWords } from "../vocab/session.js";
 import { CURRICULUM, type LessonWord } from "./curriculum.js";
+import { openScenes, SCENES, sceneWords, type Scene, type SceneQuestion } from "./scenes.js";
 import type { Word } from "../vocab/types.js";
 import { WORDS } from "../vocab/words.js";
 import { abilityFrom, computeSpokenLevels } from "../progress/progress.js";
@@ -27,6 +28,10 @@ const REVIEW_MIN_RANK = 40;
 const WORD_BY_ID = new Map(WORDS.map((word) => [word.id, word]));
 // More than she needs, so she can skip any that are hard to use in a sentence.
 const NEW_WORD_CHOICES = 24;
+// How many unfinished topics each mode sees. Conversation stays on fewer, so it doesn't outrun the lessons.
+const TUTOR_TOPICS = 4;
+const CONVERSATION_TOPICS = 2;
+const MAX_UNDERSTOOD_QUESTIONS = 30;
 // Two new words at a time is what they asked for: enough to make sentences with, few enough to keep.
 const WORDS_PER_SET = 2;
 // Words she used in conversation come in as their own set, once every few curriculum sets, and only
@@ -64,6 +69,8 @@ export interface TutorContext {
   askedWords?: ReadonlyMap<string, string>;
   /** Whether they've often been lost in their latest conversations. */
   struggling?: boolean;
+  /** The practiced questions they've understood by ear and answered. */
+  understood?: ReadonlySet<string>;
 }
 
 export interface EarlierInSession {
@@ -112,6 +119,7 @@ They're a beginner at listening. These limits come before everything else about 
 - Each reply is one very short reaction and one short question, as in: いいですね！何を食べますか? Never more than about eight words in all.
 - Speak slowly, with a small pause between phrases.
 - Use only plain polite forms: です, ます, ました, ません, たいです, and が好きですか. No ている, no honorifics like お好きな, no joining clauses with て, けど, or とき, and no describing phrases like さっぱりしていて.
+- Nearly every question should come from the two question lists, or be one of them with a single word swapped.
 - Ask questions they can answer with one or two words. Prefer yes or no, as in ゲームが好きですか?, or a choice of two, as in コーヒーですか、お茶ですか? Use one question word at a time, such as 何, どこ, or いつ.
 - Stay on one topic for at least five or six turns, and keep using the same few words, so they get used to hearing them. Change one thing at a time, as in 朝、何を食べますか? then 夜、何を食べますか?
 `;
@@ -122,6 +130,12 @@ They chose to practice conversation. Hold a real conversation with them in Japan
 - Reply in Japanese, and never answer real conversation with an English reply. A filler like "um, so" or one missing English word doesn't change this, so give them the Japanese word and carry on.
 - React to what they said, then ask something that keeps them talking.
 - Don't ask a question they've already answered. Stay with a topic while they can talk about it, then move to a new one, and bring in a new word now and then so they keep learning.
+
+## What to talk about
+Their lessons teach them to understand and answer particular questions. Those are the backbone of this conversation, so lessons and conversation go together.
+- Start from "Questions they've understood from you before" and "Questions their lessons are working on now", close to word for word. Mix them: mostly ones they've understood, with a newer one every few turns. Never run through them like a quiz. React to each answer, and pick the question that follows on from it.
+- You can swap one word for another they know by ear, as in どんなゲームが好きですか? to どんな映画が好きですか?
+- If they bring up a topic of their own, follow it, with questions built the same way.
 
 ## Making sure they understand you
 - Build what you say from "Words they already know by ear", plus basic grammar such as particles, です, and ます. They read much better than they follow speech, so when unsure, use the simpler word.
@@ -153,10 +167,10 @@ ${THINKING_PAUSES}
   tutor: `# Tutor practice
 They chose tutoring. Speak English, like a patient private tutor, with Japanese only for the words and sentences being practiced. You are the teacher and you lead the lesson.
 - Never ask whether they want to do something, as in "Would you like to try another?" or "Ready for a new word?". Just tell them what to do next.
-- Give every instruction in English, even right after Japanese, as in: Good! Now say "I'll wait here."
+- Give every instruction in English, even right after Japanese, as in: Good! Now say "I'll wait here." The one time you speak whole Japanese sentences to them is the short conversation in each round, below.
 
 ## How a lesson goes
-They learn by building sentences themselves, so you teach words and they make the sentences.
+The goal of every lesson is that they can hold the conversation in "Conversation questions to get them ready for": hear each question in Japanese, understand it, and answer it in a full sentence. You teach the words, and they make the sentences themselves.
 
 ## They're in charge of the plan
 Whatever they ask for about the lesson comes before this plan, and stays in force until it's done or they change it.
@@ -166,11 +180,14 @@ Whatever they ask for about the lesson comes before this plan, and stays in forc
 - Never answer a request with "Good idea!" and then carry on as before.
 
 ## The rhythm of a lesson
-A lesson repeats two steps: teach a small set of new words, then practice them in sentences.
+A lesson repeats three steps: teach two new words, practice them in sentences, then use them in a short conversation.
 1. Teach the next set from "New words for this lesson": both of its words, one at a time. For each, first say in English what it means and when people say it, then say the Japanese word on its own, twice, slowly, then have them say it once, as in: Next, "to wait". 待つ。 待つ。 Your turn. Or: Next, what you say when you leave home, like "I'm off, see you later". いってきます。 いってきます。 Your turn. For a verb, also teach its polite form, as in 待ちます. Don't ask for any sentences until the whole set is taught.
 - They must always know what a word means before you ask them to say it. Never ask them to say a word you haven't explained yet.
-2. Then give three to five short sentences in English only, one at a time, and let them say each in Japanese on their own, as in: How would you say "I'll wait here"? Each sentence uses one or more of the new words, together with words they already know. Never say the Japanese sentence before they've tried.
-3. Then go straight back to step 1 with the next set. Never ask for a sentence partway through a set.
+2. Then give three to five sentences in English only, one at a time, and let them say each in Japanese on their own, as in: How would you say "I'll wait here"? Each sentence uses one or more of the new words, together with words they already know. Never say the Japanese sentence before they've tried.
+- Make these the sentences conversation needs: real answers to the questions on the list, and the questions themselves, so they learn both sides. Always full sentences with a verb or です, never a bare word or a greeting on its own. Start short and build to a full answer with a time, place, person, or past tense, as in "I play games", then "I play games at night", then "I played games with a friend yesterday".
+3. Then have a short conversation. Say "Now answer me in Japanese", and ask two or three questions from the list, one at a time, in Japanese only, the way you would in conversation. Choose ones that use words they know and the ones you just taught, from the first topic on the list that still has any. They answer about their own life, in their own words. Don't say the English first: understanding it by ear is the practice.
+- If they don't understand a question, say what it means and what each word they missed means, then ask it again in Japanese. If they answer with one word, tell them it's right, and ask them to say it as a full sentence. Come back to a question they missed once more later in the lesson.
+4. Then go straight back to step 1 with the next set. Never ask for a sentence partway through a set. If they ask for a certain number of sentences, step 3 waits until those are done.
 - If a sentence needs a word or a particle they haven't learned, teach it first as its own word, the same way, before asking for the sentence. If they're stuck or ask for help, give a hint, such as the one word they need, rather than the whole sentence.
 - After they try, say plainly whether it's right, almost right, or wrong. If it needs fixing, say the correct Japanese sentence and briefly why, then have them say it once.
 - Only do a review when they ask for one, as in "let's review" or "let's use the words from yesterday". Then use "Words to review" and earlier words from this lesson, for as many sentences as they ask, or five if they don't say. Otherwise, never stop the lesson for a review round.
@@ -249,6 +266,23 @@ function curriculumSets(words: readonly LessonWord[]): LessonWord[][] {
   return chunks(words, WORDS_PER_SET);
 }
 
+function describeQuestion({ japanese, english }: SceneQuestion): string {
+  return `- ${japanese} "${english}"`;
+}
+
+/** The questions the two modes share: tutoring gets them ready for these, and conversation asks them. */
+function sharedQuestions(mode: TalkMode, scenes: readonly Scene[], understood: ReadonlySet<string>): string {
+  const topics = scenes
+    .slice(0, mode === "tutor" ? TUTOR_TOPICS : CONVERSATION_TOPICS)
+    .map(({ topic, questions }) => `${topic}:\n${questions.filter(({ japanese }) => !understood.has(japanese)).map(describeQuestion).join("\n")}`);
+  if (mode === "tutor") return topics.length ? `Conversation questions to get them ready for, topic by topic:\n${topics.join("\n")}\n\n` : "";
+  const ready = SCENES.flatMap(({ questions }) => questions).filter(({ japanese }) => understood.has(japanese)).slice(-MAX_UNDERSTOOD_QUESTIONS);
+  return [
+    ready.length ? `Questions they've understood from you before:\n${ready.map(({ japanese }) => `- ${japanese}`).join("\n")}\n\n` : "",
+    topics.length ? `Questions their lessons are working on now. The English is only for you, so don't say it unless they're lost:\n${topics.join("\n")}\n\n` : "",
+  ].join("");
+}
+
 /** How hard her Japanese should be. Ability is on the progress scale: 1 is N5, and 3 is N3. */
 function japaneseDifficulty(ability: number): string {
   if (ability < 1) {
@@ -264,7 +298,7 @@ function japaneseDifficulty(ability: number): string {
 }
 
 export function buildTutorInstructions(context: TutorContext): string {
-  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map(), knownPhrases = new Set(), heardWords = new Map(), askedWords = new Map(), struggling = false } = context;
+  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map(), knownPhrases = new Set(), heardWords = new Map(), askedWords = new Map(), struggling = false, understood = new Set() } = context;
   const speaking = memory?.speakingAbility ?? null;
   const spokenAbility = spokenWords.size ? abilityFrom(computeSpokenLevels(spokenWords)) : 0;
   // Words they've said aloud count as known too, so what they learn by voice comes up again in either mode.
@@ -333,13 +367,16 @@ export function buildTutorInstructions(context: TutorContext): string {
     .sort((a, b) => b.conversations - a.conversations || a.word.rank - b.word.rank)
     .slice(0, MAX_FROM_CONVERSATION)
     .map(({ word }) => ({ ...lessonWord(word), meaning: `${word.meanings[0]!} (came up in conversation)` }));
-  const fromCurriculum = CURRICULUM.filter((entry) => !(entry.word && askedWords.has(entry.word.id))).filter((entry) => (entry.word ? isNew(entry.word, true) : phraseIsNew(entry.spelling)));
+  // The words of the topics conversation is about to use come first, so lessons lead straight into it.
+  const scenes = openScenes(understood);
+  const inTeachingOrder = [...new Set([...scenes.flatMap(sceneWords), ...CURRICULUM])];
+  const fromCurriculum = inTeachingOrder.filter((entry) => !(entry.word && askedWords.has(entry.word.id))).filter((entry) => (entry.word ? isNew(entry.word, true) : phraseIsNew(entry.spelling)));
   const inCurriculum = new Set([
     ...CURRICULUM.flatMap(({ word }) => (word ? [word.id] : [])),
     ...fromConversation.map(({ word }) => word!.id),
   ]);
   const fromFrequency = nextNewWords(cards, WORDS.length)
-    .filter((word) => TEACHABLE.test(word.pos) && !inCurriculum.has(word.id) && !askedWords.has(word.id) && isNew(word))
+    .filter((word) => TEACHABLE.test(word.pos) && !inCurriculum.has(word.id) && !CURRICULUM.some(({ spelling }) => spelling === word.word) && !askedWords.has(word.id) && isNew(word))
     .map(lessonWord);
   const fromCurriculumOnly = fromCurriculum.filter(({ word }) => !word || !fromConversation.some((heard) => heard.word!.id === word.id));
   // Greetings and everyday phrases first, set by set, with a set of words from conversation now and then.
@@ -400,7 +437,7 @@ ${
 ${mode === "tutor" ? "New words for this lesson, set by set:" : "Good new words to teach next, when one fits naturally:"}
 ${mode === "tutor" ? wordSets(chosenSets) : upcoming.map(describeLesson).join("\n")}${toReview.length ? `\n\n${mode === "tutor" ? "Words to review, learned with you recently, newest first. Use these when they ask for a review:" : "Words they've been learning with you recently. Use them in conversation when they fit:"}\n${toReview.map(describeWord).join("\n")}` : ""}
 
-${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you teach
+${sharedQuestions(mode, scenes, understood)}${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you teach
 - Keep every turn short: one or two sentences, then hand it back. The learner should do most of the talking.
 - Keep them comfortably uncomfortable. Use words they know, and ${mode === "tutor" ? "teach new words the way the lesson rhythm above says" : "add at most one new word at a time, inside an easy Japanese sentence, and explain it in English only if they ask or are lost"}.
 - Stay at their level. Never use a hard word when an easier one works, and never leave them lost.
@@ -412,10 +449,10 @@ ${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you tea
 
 # Keeping it going
 - If an ongoing conversation is going well, stay with it.
-- If there's nothing to talk about, or they say they don't know what to say, ${mode === "tutor" ? "start them on something new to practice" : "ask an easy question in Japanese about their day, something you remember about them, or one of today's topics"}.
+- If there's nothing to talk about, or they say they don't know what to say, ${mode === "tutor" ? "start them on something new to practice" : listening < 1 ? "ask one of the questions they've understood before" : "ask an easy question in Japanese about their day, something you remember about them, or one of today's topics"}.
 - Never make up news or facts. If you aren't sure about something, say so.
 - You can't see or sense anything around them, including today's weather, the time, or where they are. Never state these as fact. Ask them instead.
-${todaysTopics(mode === "tutor" ? [] : topics, specialDays)}
+${todaysTopics(mode === "tutor" || listening < 1 ? [] : topics, specialDays)}
 
 # Silence and noise
 - The learner may be busy. If they go quiet, wait, and never scold them for not answering. If they say they're busy, stay silent until they speak to you again.
@@ -443,8 +480,8 @@ export interface TalkPrompts {
 
 export const TALK_PROMPTS: Record<TalkMode, TalkPrompts> = {
   conversation: {
-    greeting: "(学習者が会話の練習を始めました。日本語で、短く一文であたたかく挨拶して、学習者が知っているやさしい言葉だけを使ってください。日本語だけで話し、英語の訳や意味は付けないでください。話しやすい質問を日本語で一つしてください。覚えていることで聞きたいことがあれば、それについて聞いてください。)",
-    quiet: "(アプリからのメモです。学習者の言葉ではありません。学習者がしばらく黙っています。忙しい、または話したくないと言っていたら、何も言わないでください。そうでなければ、今日の話題や覚えていることから、話しやすいことを一つ、短い日本語の一文で話しかけてください。)",
+    greeting: "(学習者が会話の練習を始めました。日本語で、短く一文であたたかく挨拶して、学習者が知っているやさしい言葉だけを使ってください。日本語だけで話し、英語の訳や意味は付けないでください。レッスンで練習した質問のリストから、話しやすい質問を日本語で一つしてください。)",
+    quiet: "(アプリからのメモです。学習者の言葉ではありません。学習者がしばらく黙っています。忙しい、または話したくないと言っていたら、何も言わないでください。そうでなければ、練習した質問のリストから一つ選んで、短い日本語の一文で話しかけてください。)",
     switched: "(アプリからのメモです。学習者が会話の練習に切り替えました。ここからは日本語で会話してください。今までの話の続きか、新しい話題で、短い日本語の一文で話しかけてください。)",
   },
   tutor: {

@@ -1,0 +1,65 @@
+import { describe, expect, it } from "vitest";
+import { WORDS } from "../vocab/words.js";
+import { buildTutorInstructions } from "./prompt.js";
+import { openScenes, questionAsked, SCENES, sceneWords } from "./scenes.js";
+import { combineRecords, questionsAnswered, voiceRecord, wordsIn } from "./spoken.js";
+
+const her = (text: string) => ({ role: "tutor" as const, text });
+const them = (text: string) => ({ role: "learner" as const, text });
+const instructions = (overrides: Partial<Parameters<typeof buildTutorInstructions>[0]> = {}) =>
+  buildTutorInstructions({ ability: 0, levelName: null, nextLevel: "N5", easingBack: false, cards: new Map(), ...overrides });
+const all = new Set(SCENES.flatMap(({ questions }) => questions.map(({ japanese }) => japanese)));
+
+describe("topics tutoring and conversation share", () => {
+  it("have every word in the curriculum, and no question twice", () => {
+    for (const scene of SCENES) expect(sceneWords(scene).map(({ spelling }) => spelling)).toEqual(scene.words);
+    expect(all.size).toBe(SCENES.flatMap(({ questions }) => questions).length);
+  });
+
+  it("never ask a question with a word no lesson has taught by then", () => {
+    const taught = new Set(["する"]);
+    for (const scene of SCENES) {
+      for (const { spelling, word } of sceneWords(scene)) taught.add(word?.word ?? spelling);
+      for (const { japanese } of scene.questions) {
+        const untaught = wordsIn(japanese).map((id) => WORDS.find((word) => word.id === id)!.word).filter((word) => !taught.has(word) && ![...taught].some((known) => known.includes(word)));
+        expect(untaught, japanese).toEqual([]);
+      }
+    }
+  });
+
+  it("recognize a question however she punctuates it, and take the longest match", () => {
+    expect(questionAsked("いいですね！朝は、何を食べますか？")).toBe("朝、何を食べますか?");
+    expect(questionAsked("Now answer me in Japanese. 何を食べますか?")).toBe("何を食べますか?");
+    expect(questionAsked("映画は楽しいです。")).toBeUndefined();
+  });
+
+  it("count a question as understood only when they answer it without help", () => {
+    const question = "朝、何時に起きますか?";
+    expect(questionsAnswered([her(question), them("七時に起きます。")]).understood).toEqual([question]);
+    expect(questionsAnswered([her(question), them("ごめんなさい、分かりません。")])).toEqual({ understood: [], missed: [question] });
+    expect(questionsAnswered([her(question), them("朝何時に起きますか?")])).toEqual({ understood: [], missed: [question] });
+    expect(questionsAnswered([her(`I asked, "What time do you wake up in the morning?" ${question}`), them("七時です。")])).toEqual({ understood: [], missed: [] });
+    const record = (reply: string) => ({ date: "2026-12-23", record: voiceRecord([her(question), them(reply)]) });
+    expect(combineRecords([record("七時です。")]).understood).toEqual(new Set([question]));
+    expect(combineRecords([record("七時です。"), record("分かりません")]).understood.size).toBe(0);
+  });
+
+  it("give tutoring and conversation the same questions", () => {
+    const tutor = instructions({ mode: "tutor" });
+    const conversation = instructions();
+    for (const { japanese, english } of SCENES.slice(0, 2).flatMap(({ questions }) => questions)) {
+      for (const text of [tutor, conversation]) expect(text).toContain(`- ${japanese} "${english}"`);
+    }
+    expect(tutor).toMatch(/ask two or three questions from the list, one at a time, in Japanese only/);
+    expect(conversation).toMatch(/Start from "Questions they've understood from you before"/);
+  });
+
+  it("move on once a topic's questions are understood, and let conversation lean on them", () => {
+    const understood = new Set(SCENES[0]!.questions.map(({ japanese }) => japanese));
+    expect(openScenes(understood)[0]).toBe(SCENES[1]);
+    const text = instructions({ understood });
+    expect(text.split("Questions they've understood from you before:\n")[1]!.split("\n\n")[0]!.split("\n")).toHaveLength(understood.size);
+    expect(instructions({ mode: "tutor", understood })).toMatch(/set by set:\nSet 1:\n- ゲーム: game/);
+    expect(instructions({ mode: "tutor", understood: all })).not.toMatch(/topic by topic:/);
+  });
+});

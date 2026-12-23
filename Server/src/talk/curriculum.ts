@@ -17,6 +17,9 @@ const SETS: readonly (readonly [string, string, string?])[][] = [
   // Questions come early, because everything she asks in conversation is built on them.
   [["何", "what, as in 何ですか or 何を"], ["どこ", "where"], ["いつ", "when"]],
   [["どんな", "what kind of, as in どんな映画"], ["誰", "who"], ["何時", "what time", "なんじ"]],
+  [["ゲーム", "game"], ["食べ物", "food"], ["冷たい", "cold (to touch or drink)"]],
+  [["会う", "to meet, to see someone"], ["どうして", "why"], ["どう", "how, as in どうですか (how is it?)"]],
+  [["日本", "Japan", "にほん"], ["日本語", "Japanese (the language)", "にほんご"]],
   [["いってきます", "I'm off (leaving home)", "いってきます"], ["ただいま", "I'm home", "ただいま"], ["お帰り", "welcome home (おかえり)"]],
   [["いただきます", "said before eating"], ["ごちそうさま", "thanks for the meal"], ["お疲れ様", "thanks for your hard work, good work", "おつかれさま"]],
   [["そうですね", "that's right, let me see", "そうですね"], ["なるほど", "I see"], ["すごい", "amazing"]],
