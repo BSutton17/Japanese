@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { WORDS } from "../vocab/words.js";
 import { buildTutorInstructions } from "./prompt.js";
-import { conversationTopics, openScenes, questionAsked, SCENES, sceneWords } from "./scenes.js";
+import { conversationTopics, moreSceneWords, openScenes, questionAsked, SCENES, sceneWords } from "./scenes.js";
 import { combineRecords, questionsAnswered, voiceRecord, wordsIn } from "./spoken.js";
 
 const her = (text: string) => ({ role: "tutor" as const, text });
@@ -13,6 +13,10 @@ const all = new Set(SCENES.flatMap(({ questions }) => questions.map(({ japanese 
 describe("topics tutoring and conversation share", () => {
   it("have every word in the curriculum, and no question twice", () => {
     for (const scene of SCENES) expect(sceneWords(scene).map(({ spelling }) => spelling)).toEqual(scene.words);
+    for (const scene of SCENES) {
+      expect(moreSceneWords(scene).map(({ spelling }) => spelling)).toEqual(scene.more);
+      expect(scene.more.length).toBeGreaterThanOrEqual(8);
+    }
     expect(all.size).toBe(SCENES.flatMap(({ questions }) => questions).length);
   });
 

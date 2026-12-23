@@ -9,6 +9,8 @@ export interface EarlierInSession {
   learnerLines: string[];
   /** What she has asked in Japanese, so she doesn't come back to it. */
   questions: string[];
+  /** Whether the last thing they asked the lesson to do was teach new words. */
+  wantsWords: boolean;
 }
 
 // A run of Japanese, allowing 、 and spaces between its words.
@@ -22,6 +24,15 @@ const MAX_LINE_LENGTH = 120;
 const MAX_QUESTIONS = 60;
 // The last sentence of Japanese before a question mark.
 const QUESTION = /[\u3040-\u30ff\u3400-\u9fff、A-Za-z0-9\s]*[\u3040-\u30ff\u3400-\u9fff]\s*(?=[?？])/g;
+
+const ASKS_FOR_WORDS = /\b(?:teach|learn|give|more|new|other|some|want|need)\b.*\b(?:words?|vocab\w*|phrases?)\b/i;
+const ASKS_FOR_PRACTICE = /\b(?:sentences?|review|recap|quiz)\b|\b(?:move on|next topic|ask me|let's (?:talk|chat|have a conversation))\b/i;
+
+/** She forgets a request like "teach me new words" when she reconnects, so it's carried over until they ask for something else. */
+function stillWantsWords(turns: readonly Line[]): boolean {
+  const request = turns.findLast((turn) => turn.role === "learner" && (ASKS_FOR_WORDS.test(turn.text) || ASKS_FOR_PRACTICE.test(turn.text)));
+  return Boolean(request) && !ASKS_FOR_PRACTICE.test(request!.text);
+}
 
 /**
  * The Japanese being taught or asked about in a line. Only lines that mix in English count, because
@@ -50,5 +61,5 @@ export function earlierInSession(turns: readonly Line[], replayedTurns: number):
   const questions = turns
     .filter((turn) => turn.role === "tutor")
     .flatMap((turn) => [...turn.text.matchAll(QUESTION)].map((match) => match[0].trim().slice(0, MAX_LINE_LENGTH)));
-  return { practiced, learnerLines, questions: [...new Set(questions)].slice(-MAX_QUESTIONS) };
+  return { practiced, learnerLines, questions: [...new Set(questions)].slice(-MAX_QUESTIONS), wantsWords: stillWantsWords(turns) };
 }

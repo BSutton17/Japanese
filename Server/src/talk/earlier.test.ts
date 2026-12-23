@@ -24,8 +24,20 @@ describe("what a new connection is reminded of", () => {
       practiced: ["年", "今年", "今年日本に行きます"],
       learnerLines: ["This year is 今年."],
       questions: [],
+      wantsWords: false,
     });
     expect(earlierInSession(turns, 40).learnerLines).toEqual([]);
+  });
+
+  it("remembers a request for new words until they ask for something else", () => {
+    const wants = (...lines: string[]) => earlierInSession(lines.map((text) => ({ role: "learner" as const, text })), 40).wantsWords;
+    expect(wants("Let's learn some more basic vocabulary. That I can learn from.")).toBe(true);
+    expect(wants("Let's learn some more words.", "読む", "思う")).toBe(true);
+    expect(wants("No, teach me new words.")).toBe(true);
+    expect(wants("What are some other words that are likely to come up in conversation?")).toBe(true);
+    expect(wants("Teach me new words.", "Let's make some sentences now.")).toBe(false);
+    expect(wants("Make 5 more sentences before we learn new words.")).toBe(false);
+    expect(wants("I already know this word.", "What does that word mean?")).toBe(false);
   });
 
   it("lists every question she has asked, once each, wherever it was in her line", () => {

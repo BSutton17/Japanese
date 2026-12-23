@@ -295,9 +295,9 @@ describe("tutor instructions", () => {
     expect(offeredWords(text)).not.toContain("夏");
     expect(offeredWords(text)).toEqual(expect.arrayContaining(["まあまあ", "あなたは", "例えば"]));
     const knownPhrases = new Set(CURRICULUM.filter(({ word }) => !word).map(({ spelling }) => spelling));
-    expect(instructions({ mode: "tutor", taughtWords, knownPhrases })).toMatch(/Topic 1: Greetings and catching up\nNew words: none, they know them all\.\nQuestions:\n- 元気ですか/);
-    expect(text).toMatch(/If they ask for words that are useful in conversation[^\n]*go straight to the first topic in the lesson plan/);
-    expect(text).toMatch(/keep practicing questions and answers instead of finding new words/);
+    expect(instructions({ mode: "tutor", taughtWords, knownPhrases })).not.toMatch(/they know them all\./);
+    expect(text).toMatch(/If they ask for new words, vocabulary, or phrases, however they say it, teach a new word in that very reply/);
+    expect(text).toMatch(/never tell them they already know all the words/);
   });
 
   it("skips curriculum words they know, and never runs short once it's used up", () => {
@@ -407,7 +407,30 @@ describe("tutor instructions", () => {
   it("carries on at the same level when they want another lesson", () => {
     const text = instructions({ mode: "tutor" });
     expect(text).toMatch(/When they ask for another lesson[^\n]*carry on with the next topic in the plan, at the same level/);
-    expect(text).toMatch(/\nAfter these come: [^\n]*Movies/);
+    expect(text).toMatch(/\nAfter these topics come: [^\n]*Movies/);
+  });
+
+  it("always has new words for a topic, even when they know all the ones its questions need", () => {
+    const needed = SCENES.flatMap(({ words }) => words);
+    const taughtWords = new Map(CURRICULUM.flatMap(({ word, spelling }) => (word && needed.includes(spelling) ? [[word.id, "2026-12-20"] as const] : [])));
+    const text = instructions({ mode: "tutor", taughtWords, knownPhrases: new Set(needed) });
+    const plan = text.split("\nThe lesson plan:\n")[1]!.split("\n\n")[0]!;
+    expect(plan.match(/^Topic \d/gm)).toHaveLength(6);
+    expect(plan.match(/^New words:/gm)).toHaveLength(6);
+    expect(plan.split("ask for more:\n")[1]!.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(20);
+    const offered = offeredWords(text);
+    expect(new Set(offered).size).toBe(offered.length);
+    expect(offered.some((word) => needed.includes(word))).toBe(false);
+  });
+
+  it("carries on after a reconnect, without asking the same questions or dropping a request for words", () => {
+    const greetings = SCENES[0]!.questions.map(({ japanese }) => japanese.replace("?", ""));
+    const earlier = { practiced: ["忙しい"], learnerLines: [], questions: greetings, wantsWords: true };
+    const text = instructions({ mode: "tutor", earlier });
+    expect(text).toMatch(/Topic 1: Games/);
+    expect(text).toMatch(/Don't greet them, start over, or announce the topic again/);
+    expect(text).toMatch(/They asked you to teach them new words, and that still stands/);
+    expect(instructions({ mode: "tutor", earlier: { ...earlier, wantsWords: false } })).not.toMatch(/that still stands/);
   });
 
   it("covers many topics in conversation, teaching new words as it goes", () => {

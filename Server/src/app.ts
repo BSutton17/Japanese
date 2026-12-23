@@ -75,11 +75,12 @@ const MAX_EARLIER_QUESTIONS = 60;
 
 function parseEarlier(value: unknown): EarlierInSession | undefined {
   if (!value || typeof value !== "object") return undefined;
-  const { practiced, learnerLines, questions } = value as Record<string, unknown>;
+  const { practiced, learnerLines, questions, wantsWords } = value as Record<string, unknown>;
   return {
     practiced: shortLines(practiced, MAX_EARLIER_PRACTICED, MAX_PRACTICED_LENGTH),
     learnerLines: shortLines(learnerLines, MAX_EARLIER_LINES, MAX_EARLIER_LINE_LENGTH),
     questions: shortLines(questions, MAX_EARLIER_QUESTIONS, MAX_EARLIER_LINE_LENGTH),
+    wantsWords: wantsWords === true,
   };
 }
 
