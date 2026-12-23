@@ -177,6 +177,15 @@ describe("words they asked the meaning of", () => {
     expect(idsAsked([her("何を飲みますか？"), them("normal はどういう意味ですか?"), her('The word I used was 飲む, which means "to drink".')])).toEqual([id("飲む")]);
   });
 
+  it("ignore a word she never said, which is a mishearing", () => {
+    expect(idsAsked([her("ゲームをしますか？"), them("視野はどういう意味ですか?"), her("ゲーム means game.")])).toEqual([]);
+  });
+
+  it("count a misheard もう一度お願いします as being lost", () => {
+    const lines = ["有料お願いします。", "どう、うーん、一郎お願いします。", "よろしくお願いします。"].flatMap((reply) => [her("音楽が好きですか？"), them(reply)]);
+    expect(followed(lines)).toEqual({ lines: 3, lost: 2 });
+  });
+
   it("don't include words they explain themselves", () => {
     expect(idsAsked([her("楽しんでいますか？"), them("楽しんでいますか means enjoying.")])).toEqual([]);
   });

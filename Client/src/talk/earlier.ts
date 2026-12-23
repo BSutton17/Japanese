@@ -7,6 +7,8 @@ interface Line {
 export interface EarlierInSession {
   practiced: string[];
   learnerLines: string[];
+  /** What she has asked in Japanese, so she doesn't come back to it. */
+  questions: string[];
 }
 
 // A run of Japanese, allowing 、 and spaces between its words.
@@ -17,6 +19,9 @@ const MAX_PRACTICED_LENGTH = 20;
 const MAX_PRACTICED = 120;
 const MAX_LEARNER_LINES = 40;
 const MAX_LINE_LENGTH = 120;
+const MAX_QUESTIONS = 60;
+// The last sentence of Japanese before a question mark.
+const QUESTION = /[\u3040-\u30ff\u3400-\u9fff、A-Za-z0-9\s]*[\u3040-\u30ff\u3400-\u9fff]\s*(?=[?？])/g;
 
 /**
  * The Japanese being taught or asked about in a line. Only lines that mix in English count, because
@@ -42,5 +47,8 @@ export function earlierInSession(turns: readonly Line[], replayedTurns: number):
     .map((turn) => turn.text.trim().slice(0, MAX_LINE_LENGTH))
     .filter(Boolean)
     .slice(-MAX_LEARNER_LINES);
-  return { practiced, learnerLines };
+  const questions = turns
+    .filter((turn) => turn.role === "tutor")
+    .flatMap((turn) => [...turn.text.matchAll(QUESTION)].map((match) => match[0].trim().slice(0, MAX_LINE_LENGTH)));
+  return { practiced, learnerLines, questions: [...new Set(questions)].slice(-MAX_QUESTIONS) };
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { WORDS } from "../vocab/words.js";
 import { buildTutorInstructions } from "./prompt.js";
-import { openScenes, questionAsked, SCENES, sceneWords } from "./scenes.js";
+import { conversationTopics, openScenes, questionAsked, SCENES, sceneWords } from "./scenes.js";
 import { combineRecords, questionsAnswered, voiceRecord, wordsIn } from "./spoken.js";
 
 const her = (text: string) => ({ role: "tutor" as const, text });
@@ -17,11 +17,12 @@ describe("topics tutoring and conversation share", () => {
   });
 
   it("never ask a question with a word no lesson has taught by then", () => {
-    const taught = new Set(["する"]);
+    const taught = new Set(["する", "ある"]);
     for (const scene of SCENES) {
       for (const { spelling, word } of sceneWords(scene)) taught.add(word?.word ?? spelling);
       for (const { japanese } of scene.questions) {
-        const untaught = wordsIn(japanese).map((id) => WORDS.find((word) => word.id === id)!.word).filter((word) => !taught.has(word) && ![...taught].some((known) => known.includes(word)));
+        // Split at は, or はいつ reads as はい.
+        const untaught = wordsIn(japanese.replace(/は/g, "、")).map((id) => WORDS.find((word) => word.id === id)!.word).filter((word) => !taught.has(word) && ![...taught].some((known) => known.includes(word)));
         expect(untaught, japanese).toEqual([]);
       }
     }
@@ -51,7 +52,19 @@ describe("topics tutoring and conversation share", () => {
       for (const text of [tutor, conversation]) expect(text).toContain(`- ${japanese} "${english}"`);
     }
     expect(tutor).toMatch(/ask two or three of the topic's questions, one at a time, in Japanese only/);
-    expect(conversation).toMatch(/Start from "Questions they've understood from you before"/);
+    expect(conversation).toMatch(/Use the questions under "Topics for this conversation"/);
+  });
+
+  it("vary from one conversation to the next, starting with what lessons are on", () => {
+    const first = conversationTopics(new Set(), new Map(), "2026-12-23", 2, 6);
+    expect(first).toEqual(SCENES.slice(0, 6));
+    const covered = new Map(first.flatMap(({ questions }) => questions.map(({ japanese }) => [japanese, "2026-12-23"] as const)));
+    // Again the same day: nothing repeats.
+    expect(conversationTopics(new Set(), covered, "2026-12-23", 2, 6)).toEqual(SCENES.slice(6, 12));
+    // The next day: the lessons' topics come back, with fresh ones for the rest.
+    expect(conversationTopics(new Set(), covered, "2026-12-24", 2, 6)).toEqual([...SCENES.slice(0, 2), ...SCENES.slice(6, 10)]);
+    const record = voiceRecord([her("いいですね！よくゲームをしますか?"), them("もう一度お願いします。")]);
+    expect(combineRecords([{ date: "2026-12-23", record }]).covered).toEqual(new Map([["よくゲームをしますか?", "2026-12-23"]]));
   });
 
   it("finish once most of their questions are understood, so one misheard question can't hold them back", () => {
@@ -69,8 +82,8 @@ describe("topics tutoring and conversation share", () => {
   it("move on once a topic's questions are understood, and let conversation lean on them", () => {
     const understood = new Set(SCENES[0]!.questions.map(({ japanese }) => japanese));
     expect(openScenes(understood)[0]).toBe(SCENES[1]);
-    const text = instructions({ understood });
-    expect(text.split("Questions they've understood from you before:\n")[1]!.split("\n\n")[0]!.split("\n")).toHaveLength(understood.size);
+    const text = instructions({ understood, covered: new Map(SCENES.slice(1, 14).map(({ questions }) => [questions[0]!.japanese, "2026-12-20"])), today: "2026-12-23" });
+    expect(text).toContain(`- ${SCENES[0]!.questions[0]!.japanese} "${SCENES[0]!.questions[0]!.english}" (understood before)`);
     expect(instructions({ mode: "tutor", understood })).toMatch(/The lesson plan:\nTopic 1: Games\nNew words:\n- ゲーム: game/);
     expect(instructions({ mode: "tutor", understood: all })).toMatch(/They've finished every topic/);
   });

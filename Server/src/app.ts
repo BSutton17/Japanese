@@ -71,12 +71,15 @@ function shortLines(value: unknown, count: number, length: number): string[] {
   return [...new Set(lines)].slice(-count);
 }
 
+const MAX_EARLIER_QUESTIONS = 60;
+
 function parseEarlier(value: unknown): EarlierInSession | undefined {
   if (!value || typeof value !== "object") return undefined;
-  const { practiced, learnerLines } = value as Record<string, unknown>;
+  const { practiced, learnerLines, questions } = value as Record<string, unknown>;
   return {
     practiced: shortLines(practiced, MAX_EARLIER_PRACTICED, MAX_PRACTICED_LENGTH),
     learnerLines: shortLines(learnerLines, MAX_EARLIER_LINES, MAX_EARLIER_LINE_LENGTH),
+    questions: shortLines(questions, MAX_EARLIER_QUESTIONS, MAX_EARLIER_LINE_LENGTH),
   };
 }
 
@@ -197,7 +200,7 @@ export function createApp({
   const voiceWords = async (memory: TutorMemory) => {
     const voice = await talkStore.voiceWords();
     const known = (memory.known ?? []).map((note) => note.text);
-    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught, phrases: voice.phrases, heard: voice.heard, asked: voice.asked, struggling: voice.struggling, understood: voice.understood };
+    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught, phrases: voice.phrases, heard: voice.heard, asked: voice.asked, struggling: voice.struggling, understood: voice.understood, covered: voice.covered };
   };
 
   const refreshTopics = async (today: string, plan: AiPlan) => {
@@ -357,7 +360,7 @@ export function createApp({
       talkStore.getMemory(),
       talkStore.getTopics(date),
     ]);
-    const { spoken: spokenWords, taught: taughtWords, phrases: knownPhrases, heard: heardWords, asked: askedWords, struggling, understood } = await voiceWords(memory);
+    const { spoken: spokenWords, taught: taughtWords, phrases: knownPhrases, heard: heardWords, asked: askedWords, struggling, understood, covered } = await voiceWords(memory);
     const level = describeAbility(progress.ability);
     const instructions = buildTutorInstructions({
       mode,
@@ -377,6 +380,8 @@ export function createApp({
       askedWords,
       struggling,
       understood,
+      covered,
+      today: date,
     });
     try {
       const token = await createLiveToken({ plan, instructions, handle, seedHistory: seedHistory === true });

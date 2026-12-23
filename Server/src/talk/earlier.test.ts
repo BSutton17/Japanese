@@ -23,7 +23,19 @@ describe("what a new connection is reminded of", () => {
     expect(earlierInSession(turns, 2)).toEqual({
       practiced: ["年", "今年", "今年日本に行きます"],
       learnerLines: ["This year is 今年."],
+      questions: [],
     });
     expect(earlierInSession(turns, 40).learnerLines).toEqual([]);
+  });
+
+  it("lists every question she has asked, once each, wherever it was in her line", () => {
+    const turns = [
+      { role: "tutor" as const, text: "いいですね！誰とゲームをしますか？" },
+      { role: "learner" as const, text: "どういう意味ですか?" },
+      { role: "tutor" as const, text: `"音楽" means "music." 日本の音楽が好きですか?` },
+      { role: "tutor" as const, text: "いいですね！誰とゲームをしますか？" },
+      { role: "tutor" as const, text: "いいですね。" },
+    ];
+    expect(earlierInSession(turns, 40).questions).toEqual(["誰とゲームをしますか", "日本の音楽が好きですか"]);
   });
 });

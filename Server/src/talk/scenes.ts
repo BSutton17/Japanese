@@ -149,6 +149,96 @@ export const SCENES: readonly Scene[] = [
     ["いつ勉強しますか?", "When do you study?"],
     ["どうして日本語を勉強しますか?", "Why do you study Japanese?"],
   ),
+  scene(
+    "School",
+    "大学 授業 先生 学生 優しい",
+    ["学生ですか?", "Are you a student?"],
+    ["授業は難しいですか?", "Are your classes hard?"],
+    ["どんな授業が好きですか?", "What kind of classes do you like?"],
+    ["先生は優しいですか?", "Is your teacher nice?"],
+    ["大学はどこですか?", "Where is your university?"],
+  ),
+  scene(
+    "Going out",
+    "出かける パーティー どっちも好き",
+    ["よく出かけますか?", "Do you go out often?"],
+    ["夜、どこに出かけますか?", "Where do you go out at night?"],
+    ["パーティーが好きですか?", "Do you like parties?"],
+    ["誰と出かけますか?", "Who do you go out with?"],
+  ),
+  scene(
+    "Eating out",
+    "レストラン 辛い 甘い コーヒー 野菜 何でも好き",
+    ["よくレストランに行きますか?", "Do you go to restaurants often?"],
+    ["辛い食べ物が好きですか?", "Do you like spicy food?"],
+    ["甘い食べ物が好きですか?", "Do you like sweet food?"],
+    ["コーヒーを飲みますか?", "Do you drink coffee?"],
+    ["野菜を食べますか?", "Do you eat vegetables?"],
+  ),
+  scene(
+    "Your town",
+    "町 静か きれい 海 山",
+    ["どんな町ですか?", "What kind of town is it?"],
+    ["町は静かですか?", "Is your town quiet?"],
+    ["海が好きですか、山が好きですか?", "Do you like the sea, or the mountains?"],
+    ["よく海に行きますか?", "Do you go to the beach often?"],
+  ),
+  scene(
+    "Sports",
+    "スポーツ サッカー 野球 運動 得意",
+    ["スポーツが好きですか?", "Do you like sports?"],
+    ["どんなスポーツをしますか?", "What kind of sports do you play?"],
+    ["よく運動しますか?", "Do you exercise often?"],
+    ["野球を見ますか?", "Do you watch baseball?"],
+  ),
+  scene(
+    "Anime and books",
+    "アニメ 漫画 読む 本 見たことがありません",
+    ["アニメを見ますか?", "Do you watch anime?"],
+    ["どんなアニメが好きですか?", "What kind of anime do you like?"],
+    ["漫画を読みますか?", "Do you read manga?"],
+    ["最近、本を読みましたか?", "Have you read a book lately?"],
+  ),
+  scene(
+    "Birthdays and holidays",
+    "誕生日 プレゼント 休み クリスマス 忘れました",
+    ["誕生日はいつですか?", "When is your birthday?"],
+    ["プレゼントは何が欲しいですか?", "What present do you want?"],
+    ["クリスマスに何をしますか?", "What do you do on Christmas?"],
+    ["休みはいつですか?", "When is your day off?"],
+  ),
+  scene(
+    "Sightseeing",
+    "写真 観光 お寺 京都 東京 有名 行ったことがありません",
+    ["どこを観光したいですか?", "Where do you want to go sightseeing?"],
+    ["お寺を見たいですか?", "Do you want to see temples?"],
+    ["東京で何をしたいですか?", "What do you want to do in Tokyo?"],
+    ["京都に行ったことがありますか?", "Have you ever been to Kyoto?"],
+  ),
+  scene(
+    "The future",
+    "将来 夢 習う なりたい",
+    ["将来、何をしたいですか?", "What do you want to do in the future?"],
+    ["何になりたいですか?", "What do you want to become?"],
+    ["夢は何ですか?", "What's your dream?"],
+    ["何を習いたいですか?", "What do you want to learn?"],
+  ),
+  scene(
+    "How you feel",
+    "疲れる 嬉しい 眠い 痛い 疲れました",
+    ["今日は眠いですか?", "Are you sleepy today?"],
+    ["昨日、よく寝ましたか?", "Did you sleep well yesterday?"],
+    ["今日は疲れましたか?", "Did you get tired today?"],
+    ["今日は楽しかったですか?", "Was today fun?"],
+  ),
+  scene(
+    "Phones and videos",
+    "携帯 使う 動画 便利",
+    ["携帯をよく使いますか?", "Do you use your phone a lot?"],
+    ["動画を見ますか?", "Do you watch videos?"],
+    ["どんな動画を見ますか?", "What kind of videos do you watch?"],
+    ["日本語の動画を見ますか?", "Do you watch videos in Japanese?"],
+  ),
 ];
 
 const BY_SPELLING = new Map(CURRICULUM.map((entry) => [entry.spelling, entry]));
@@ -163,6 +253,23 @@ const SHARE_TO_FINISH = 0.6;
 /** Topics where they don't yet understand and answer most of the questions, in order. */
 export function openScenes(understood: ReadonlySet<string>): Scene[] {
   return SCENES.filter(({ questions }) => questions.filter(({ japanese }) => understood.has(japanese)).length < questions.length * SHARE_TO_FINISH);
+}
+
+/**
+ * What to talk about in one conversation: the topics lessons are on now, then whichever haven't come up
+ * for longest. Topics already covered today go last, so talking again brings up something else.
+ */
+export function conversationTopics(
+  understood: ReadonlySet<string>,
+  covered: ReadonlyMap<string, string>,
+  today: string,
+  fromLessons: number,
+  count: number,
+): Scene[] {
+  const lastCovered = ({ questions }: Scene) => questions.map(({ japanese }) => covered.get(japanese) ?? "").sort().at(-1)!;
+  const current = openScenes(understood).filter((scene) => lastCovered(scene) < today).slice(0, fromLessons);
+  const longestAgo = SCENES.filter((scene) => !current.includes(scene)).sort((a, b) => lastCovered(a).localeCompare(lastCovered(b)));
+  return [...current, ...longestAgo].slice(0, count);
 }
 
 /** Without punctuation, spaces, or は, which she adds and drops freely, as in 朝は何時に起きますか. */

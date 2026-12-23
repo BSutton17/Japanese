@@ -64,6 +64,18 @@ const SETS: readonly (readonly [string, string, string?])[][] = [
   [["兄", "my older brother"], ["姉", "my older sister"], ["弟", "my younger brother"]],
   [["病気", "sick, illness"], ["薬", "medicine"], ["頭", "head"]],
   [["スポーツ", "sports"], ["泳ぐ", "to swim"], ["走る", "to run"]],
+  // Words for the later topics in scenes.ts, a set for each.
+  [["大学", "university, college"], ["授業", "class, lesson"], ["先生", "teacher"], ["学生", "student"], ["優しい", "kind, nice"]],
+  [["出かける", "to go out"], ["パーティー", "party"], ["どっちも好き", "like both, as in どっちも好きです", "どっちもすき"]],
+  [["レストラン", "restaurant"], ["辛い", "spicy"], ["甘い", "sweet"], ["コーヒー", "coffee"], ["野菜", "vegetables"], ["何でも好き", "like anything, as in 何でも好きです", "なんでもすき"]],
+  [["町", "town"], ["静か", "quiet"], ["きれい", "pretty, clean"], ["海", "sea, beach"], ["山", "mountain"]],
+  [["サッカー", "soccer", "サッカー"], ["野球", "baseball", "やきゅう"], ["運動", "exercise, as in 運動する"], ["得意", "good at, as in サッカーが得意です", "とくい"]],
+  [["アニメ", "anime", "アニメ"], ["漫画", "manga, comics"], ["読む", "to read"], ["本", "book"], ["見たことがありません", "I've never seen it", "みたことがありません"]],
+  [["誕生日", "birthday"], ["プレゼント", "present, gift"], ["休み", "day off, vacation"], ["クリスマス", "Christmas"], ["忘れました", "I forgot", "わすれました"]],
+  [["観光", "sightseeing, as in 観光する"], ["お寺", "temple", "おてら"], ["京都", "Kyoto", "きょうと"], ["東京", "Tokyo", "とうきょう"], ["有名", "famous"], ["行ったことがありません", "I've never been there", "いったことがありません"]],
+  [["将来", "the future, someday"], ["夢", "dream"], ["習う", "to learn, to take lessons"], ["なりたい", "want to become, as in 先生になりたいです", "なりたい"]],
+  [["眠い", "sleepy"], ["痛い", "it hurts, as in 頭が痛いです"], ["疲れました", "I'm tired", "つかれました"]],
+  [["使う", "to use"], ["動画", "video", "どうが"], ["便利", "convenient, useful"]],
   // Phrases people answer with and keep a conversation going with, a set for each topic in scenes.ts.
   [["まあまあ", "so-so, as in まあまあです", "まあまあ"], ["あなたは", "and you?, to ask the same question back", "あなたは"], ["もう一度お願いします", "one more time, please", "もういちどおねがいします"], ["ゆっくりお願いします", "slowly, please", "ゆっくりおねがいします"]],
   [["例えば", "for example", "たとえば"], ["たまに", "once in a while", "たまに"], ["一人で", "by myself", "ひとりで"]],

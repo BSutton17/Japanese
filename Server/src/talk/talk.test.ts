@@ -147,9 +147,8 @@ describe("tutor instructions", () => {
     // A word outside the curriculum that they practiced in a past session stays off the list.
     const bank = WORDS.find((word) => word.word === "銀行")!;
     const heardWords = new Map([[bank.id, 3]]);
-    const list = (text: string) => text.split("when one fits naturally:\n")[1]!.split("\n\n")[0]!;
-    expect(list(instructions({ heardWords, understood: finished }))).toMatch(/^銀行 /m);
-    expect(list(instructions({ heardWords, understood: finished, memory: { ...EMPTY_MEMORY, practiced: [{ text: "銀行", date: "2026-11-01" }] } }))).not.toMatch(/^銀行 /m);
+    expect(offeredWords(instructions({ mode: "tutor", heardWords, understood: finished }))).toContain("銀行");
+    expect(offeredWords(instructions({ mode: "tutor", heardWords, understood: finished, memory: { ...EMPTY_MEMORY, practiced: [{ text: "銀行", date: "2026-11-01" }] } }))).not.toContain("銀行");
   });
 
   it("waits through a pause in both modes, and treats the Japanese after it as their attempt", () => {
@@ -347,7 +346,7 @@ describe("tutor instructions", () => {
   it("has conversation use what tutoring just taught, and pick new words from what it teaches next", () => {
     const text = instructions();
     expect(text).toMatch(/Lean on "Words they've been learning with you recently"/);
-    expect(text).toMatch(/When you need a new word, choose one from "Good new words to teach next", which is what tutoring teaches next/);
+    expect(text).toMatch(/Take new words from "Good new words to teach next", which go with these topics/);
   });
 
   it("teaches two words at a time, in curriculum order, skipping ones already learned", () => {
@@ -393,9 +392,29 @@ describe("tutor instructions", () => {
       spokenWords: new Map([[tea.id, 2]]),
       askedWords: new Map([[tea.id, "2026-12-22"]]),
     });
-    expect(text).toMatch(/Before the first topic, teach these:\n- お茶 \(おちゃ\): tea \(they asked what this means\)\nTopic 1/);
+    expect(text).toMatch(/Before the first topic, teach these[^\n]*:\n- お茶 \(おちゃ\): tea \(they asked what this means\)\nTopic 1/);
     expect(text).toMatch(/Use them to build sentences:\nNone yet\./);
     expect(offeredWords(text).filter((word) => word === "お茶")).toHaveLength(1);
+  });
+
+  it("doesn't teach a hard word just because they asked about it, unless the curriculum has it", () => {
+    const asked = (spelling: string) => [WORDS.find((word) => word.word === spelling)!.id, "2026-12-22"] as const;
+    const offered = offeredWords(instructions({ mode: "tutor", askedWords: new Map([asked("視野"), asked("最近"), asked("観光")]) }));
+    expect(offered).not.toContain("視野");
+    expect(offered.slice(0, 2)).toEqual(["最近", "観光"]);
+  });
+
+  it("carries on at the same level when they want another lesson", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).toMatch(/When they ask for another lesson[^\n]*carry on with the next topic in the plan, at the same level/);
+    expect(text).toMatch(/\nAfter these come: [^\n]*Movies/);
+  });
+
+  it("covers many topics in conversation, teaching new words as it goes", () => {
+    const text = instructions();
+    expect(text).toMatch(/Cover many topics/);
+    expect(text).toMatch(/teach that word first: say it, give its meaning in English, then ask your question with it/);
+    expect(instructions({ earlier: { practiced: [], learnerLines: [], questions: ["誰とゲームをしますか"] } })).toMatch(/Don't ask any of them again[^\n]*\n誰とゲームをしますか/);
   });
 
   it("matches words from past sessions' notes exactly, so a phrase containing a greeting doesn't hide it", () => {
