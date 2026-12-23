@@ -110,7 +110,7 @@ function setup() {
       const saved = combineRecords(talk.saved.map((session) => ({ date: session.localDate, record: voiceRecord(session.turns) })));
       const said = new Map(talk.spoken);
       for (const [id, count] of saved.said) said.set(id, (said.get(id) ?? 0) + count);
-      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known, phrases: saved.phrases, heard: saved.heard };
+      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known, phrases: saved.phrases, heard: saved.heard, asked: saved.asked, struggling: saved.struggling };
     },
   };
   const app = createApp({
@@ -468,7 +468,7 @@ describe("talk routes", () => {
     const word = WORDS.find((candidate) => candidate.word === "今年")!;
     talk.spoken.set(word.id, 1);
     await post("/talk/token", { mode: "conversation" }, Cookie);
-    const studied = talk.tokenRequests[0]!.instructions.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
+    const studied = talk.tokenRequests[0]!.instructions.split("Build what you say from these:\n")[1]!.split("\n")[0]!;
     expect(studied).toContain("今年");
   });
 

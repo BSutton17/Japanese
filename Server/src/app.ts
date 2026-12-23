@@ -197,7 +197,7 @@ export function createApp({
   const voiceWords = async (memory: TutorMemory) => {
     const voice = await talkStore.voiceWords();
     const known = (memory.known ?? []).map((note) => note.text);
-    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught, phrases: voice.phrases, heard: voice.heard };
+    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught, phrases: voice.phrases, heard: voice.heard, asked: voice.asked, struggling: voice.struggling };
   };
 
   const refreshTopics = async (today: string, plan: AiPlan) => {
@@ -357,7 +357,7 @@ export function createApp({
       talkStore.getMemory(),
       talkStore.getTopics(date),
     ]);
-    const { spoken: spokenWords, taught: taughtWords, phrases: knownPhrases, heard: heardWords } = await voiceWords(memory);
+    const { spoken: spokenWords, taught: taughtWords, phrases: knownPhrases, heard: heardWords, asked: askedWords, struggling } = await voiceWords(memory);
     const level = describeAbility(progress.ability);
     const instructions = buildTutorInstructions({
       mode,
@@ -374,6 +374,8 @@ export function createApp({
       taughtWords,
       knownPhrases,
       heardWords,
+      askedWords,
+      struggling,
     });
     try {
       const token = await createLiveToken({ plan, instructions, handle, seedHistory: seedHistory === true });

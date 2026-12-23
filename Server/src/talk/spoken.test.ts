@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeSpokenLevels } from "../progress/progress.js";
 import { WORDS } from "../vocab/words.js";
-import { combineRecords, idsHeard, phrasesIn, voiceRecord, withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
+import { combineRecords, followed, idsAsked, idsHeard, phrasesIn, voiceRecord, withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
 
 const spelled = (ids: string[]) => ids.map((id) => WORDS.find((word) => word.id === id)!.word);
 
@@ -161,5 +161,46 @@ describe("words she said in conversation", () => {
     const record = voiceRecord([{ role: "tutor", text: "映画が好きですか？映画！" }]);
     const id = WORDS.find((word) => word.word === "映画")!.id;
     expect(combineRecords([{ date: "2026-12-01", record }, { date: "2026-12-02", record }]).heard.get(id)).toBe(2);
+  });
+});
+
+describe("words they asked the meaning of", () => {
+  const id = (spelling: string) => WORDS.find((word) => word.word === spelling)!.id;
+  const her = (text: string) => ({ role: "tutor" as const, text });
+  const them = (text: string) => ({ role: "learner" as const, text });
+
+  it("are found in Japanese, in romaji, or from her answer", () => {
+    expect(idsAsked([her("お茶をよく飲みます。"), them("お茶はどういう意味ですか?")])).toEqual([id("お茶")]);
+    expect(idsAsked([her("いつも七時に起きます。"), them("いつももういう意味ですか?")])).toEqual([id("いつも")]);
+    expect(idsAsked([her("最近はゲームをしますか？"), them("What does saikin mean?")])).toEqual([id("最近")]);
+    expect(idsAsked([them("週末は暇ですか?"), her("ええ。"), them("I was asking what that word meant."), her('The word hima means "free time".')])).toEqual([id("暇")]);
+    expect(idsAsked([her("何を飲みますか？"), them("normal はどういう意味ですか?"), her('The word I used was 飲む, which means "to drink".')])).toEqual([id("飲む")]);
+  });
+
+  it("don't include words they explain themselves", () => {
+    expect(idsAsked([her("楽しんでいますか？"), them("楽しんでいますか means enjoying.")])).toEqual([]);
+  });
+
+  it("aren't counted as said, and stay open until taught in a later conversation", () => {
+    const asked = voiceRecord([her("暇ですか？"), them("暇はどういう意味ですか?")]);
+    expect(asked.said).not.toContain(id("暇"));
+    const taught = voiceRecord([her('"Free, not busy". 暇。 Your turn.'), them("暇")]);
+    expect(combineRecords([{ date: "2026-12-22", record: asked }]).asked.has(id("暇"))).toBe(true);
+    expect(combineRecords([{ date: "2026-12-22", record: asked }, { date: "2026-12-22", record: taught }]).asked.size).toBe(0);
+  });
+
+  it("notice when they're often lost, judged on recent conversations", () => {
+    const talk = (replies: string[]) => replies.flatMap((reply) => [her("ゲームが好きですか？"), them(reply)]);
+    const hard = talk(["はい", "ごめんなさい、分かりません。", "もう一度言ってください。", "What were you asking me?", "はい", "はい"]);
+    const easy = talk(["はい", "はい", "いいえ", "はい", "はい", "水です", "はい", "はい"]);
+    expect(followed(hard)).toEqual({ lines: 6, lost: 3 });
+    expect(followed([her("Next, tea. お茶。"), them("分かりません")])).toEqual({ lines: 0, lost: 0 });
+    const record = (turns: typeof hard) => ({ date: "2026-12-22", record: voiceRecord(turns) });
+    expect(combineRecords([record(hard)]).struggling).toBe(true);
+    expect(combineRecords([record(hard), record(easy), record(easy), record(easy)]).struggling).toBe(false);
+  });
+
+  it("don't mistake とっても for a door handle", () => {
+    expect(wordsSaid([them("とっても楽しいです")])).not.toContain(id("取っ手"));
   });
 });

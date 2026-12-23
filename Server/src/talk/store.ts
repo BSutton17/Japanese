@@ -181,7 +181,7 @@ export const mongoTalkStore: TalkStore = {
         })),
       );
     }
-    const docs = await sessions.find({ voice: { $exists: true } }, { projection: { voice: 1, localDate: 1 } }).toArray();
+    const docs = await sessions.find({ voice: { $exists: true } }, { projection: { voice: 1, localDate: 1 } }).sort({ startedAt: 1 }).toArray();
     return combineRecords(docs.map((doc) => ({ date: doc.localDate, record: doc.voice! })));
   },
 

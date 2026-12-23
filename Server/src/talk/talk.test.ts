@@ -41,13 +41,13 @@ describe("tutor instructions", () => {
 
   it("keeps conversation to words they know, and never translates unless they ask or are lost", () => {
     const text = instructions();
-    expect(text).toMatch(/Build what you say from "Words they already know"/);
-    expect(text).toMatch(/at most one word or phrase per reply that isn't in "Words they already know", greetings included/);
+    expect(text).toMatch(/Build what you say from "Words they already know by ear"/);
+    expect(text).toMatch(/at most one word or phrase per reply that isn't in "Words they already know by ear", greetings included/);
     expect(text).toMatch(/Never follow your Japanese with an English translation or meaning[^\n]*unless they ask for it/);
     expect(text).toMatch(/explain it in English only if they ask or are lost/);
     expect(text).not.toMatch(/Long time no see!/);
     expect(TALK_PROMPTS.conversation.greeting).toMatch(/英語の訳や意味は付けないで/);
-    expect(text).toMatch(/If they say they don't understand[^\n]*tell them in English what you said, give the meaning of each word they missed, then ask again in simpler Japanese/);
+    expect(text).toMatch(/If they say they don't understand[^\n]*the meaning of the word they asked about, what your whole question meant, and then the question again in shorter, simpler Japanese/);
     expect(TALK_PROMPTS.conversation.greeting).toMatch(/やさしい言葉だけ/);
     expect(instructions({ mode: "tutor" })).not.toMatch(/## Making sure they understand you/);
   });
@@ -206,17 +206,17 @@ describe("tutor instructions", () => {
   });
 
   it("lists words the learner has studied, and not others", () => {
-    const text = instructions({ cards: studied(3) });
+    const text = instructions({ mode: "tutor", cards: studied(3) });
     const section = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
     expect(section.split("、")).toEqual(WORDS.slice(0, 3).map((word) => word.word));
   });
 
   it("says so when nothing has been studied", () => {
-    expect(instructions()).toMatch(/Use them to build sentences:\nNone yet\./);
+    expect(instructions({ mode: "tutor" })).toMatch(/Use them to build sentences:\nNone yet\./);
   });
 
   it("lists known words by spelling alone, capped so the instructions stay small", () => {
-    const text = instructions({ cards: studied(1000) });
+    const text = instructions({ mode: "tutor", cards: studied(1000) });
     const section = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!;
     expect(section.split("、")).toHaveLength(400);
   });
@@ -224,6 +224,7 @@ describe("tutor instructions", () => {
   it("counts words they've said aloud, or told her they know, as known", () => {
     const spoken = WORDS.find((word) => word.word === "駅")!;
     const text = instructions({
+      mode: "tutor",
       spokenWords: new Map([[spoken.id, 1]]),
       memory: { ...EMPTY_MEMORY, known: [{ text: "こちらこそ", date: "2026-12-01" }] },
     });
@@ -277,7 +278,7 @@ describe("tutor instructions", () => {
     const text = instructions({ mode: "tutor" });
     expect(offeredWords(text).slice(0, 6)).toEqual(CURRICULUM.slice(0, 6).map(({ spelling }) => spelling));
     expect(text).toMatch(/Set 1:\n- おはよう: good morning\n- こんばんは: good evening\nSet 2:\n- おやすみ: good night\n- お久しぶり \(おひさしぶり\): long time no see/);
-    expect(text).toMatch(/- 名前 \(なまえ\): name\nSet \d+:\n- 仕事 \(しごと\): job, work\n- 趣味 \(しゅみ\): hobby/);
+    expect(offeredWords(text)).toEqual(expect.arrayContaining(["何", "どこ", "いつ", "どんな", "何時"]));
     expect(text).not.toMatch(/- 紹介/);
   });
 
@@ -347,6 +348,37 @@ describe("tutor instructions", () => {
     expect(text).toMatch(/don't bring up any other Japanese word they haven't learned/);
   });
 
+  it("sets how hard she talks by listening, not by the Vocab record, once they've talked", () => {
+    const reader = { ability: 2.5, levelName: "N4", nextLevel: "N3", spokenWords: new Map([[WORDS[0]!.id, 1]]) };
+    expect(instructions(reader)).toMatch(/very short, simple Japanese/);
+    expect(instructions(reader)).toMatch(/## Keep it very easy/);
+    expect(instructions({ ...reader, mode: "tutor" })).not.toMatch(/## Keep it very easy/);
+    const speaker = { ...reader, memory: { ...EMPTY_MEMORY, speakingAbility: 2.5 } };
+    expect(instructions(speaker)).not.toMatch(/## Keep it very easy/);
+    expect(instructions({ ...speaker, struggling: true })).toMatch(/## Keep it very easy/);
+    expect(instructions({ ...speaker, struggling: true })).not.toMatch(/match that level right away/);
+  });
+
+  it("tells her in conversation which words they've only read", () => {
+    const station = WORDS.find((word) => word.word === "駅")!;
+    const text = instructions({ cards: studied(3), spokenWords: new Map([[station.id, 1]]) });
+    expect(text).toMatch(/Build what you say from these:\n駅\n/);
+    expect(text.split("so they count as hard words:\n")[1]!.split("\n")[0]!.split("、")).toEqual(WORDS.slice(0, 3).map((word) => word.word));
+  });
+
+  it("teaches words they asked about first, even ones they've studied or said", () => {
+    const tea = WORDS.find((word) => word.word === "お茶")!;
+    const text = instructions({
+      mode: "tutor",
+      cards: new Map([[tea.id, createEmptyCard(NOW)]]),
+      spokenWords: new Map([[tea.id, 2]]),
+      askedWords: new Map([[tea.id, "2026-12-22"]]),
+    });
+    expect(text).toMatch(/Set 1:\n- お茶 \(おちゃ\): tea \(they asked what this means\)\n- おはよう/);
+    expect(text).toMatch(/Use them to build sentences:\nNone yet\./);
+    expect(offeredWords(text).filter((word) => word === "お茶")).toHaveLength(1);
+  });
+
   it("matches words from past sessions' notes exactly, so a phrase containing a greeting doesn't hide it", () => {
     const text = instructions({ mode: "tutor", memory: { ...EMPTY_MEMORY, practiced: [{ text: "おはようございます", date: "2026-11-01" }] } });
     expect(offeredWords(text)[0]).toBe("おはよう");
@@ -367,7 +399,7 @@ describe("tutor instructions", () => {
 
   it("lists words learned by voice first, so a long Vocab record can't push them off", () => {
     const library = WORDS.find((word) => word.word === "図書館")!;
-    const text = instructions({ cards: studied(1000), taughtWords: new Map([[library.id, "2026-12-18"]]) });
+    const text = instructions({ mode: "tutor", cards: studied(1000), taughtWords: new Map([[library.id, "2026-12-18"]]) });
     const known = text.split("Use them to build sentences:\n")[1]!.split("\n")[0]!.split("、");
     expect(known[0]).toBe("図書館");
     expect(known).toHaveLength(400);
