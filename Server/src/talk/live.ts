@@ -13,9 +13,10 @@ const SPOKEN_LANGUAGES = ["ja-JP", "en-US"];
 // Long enough for a learner to stop and think mid-sentence without being answered too early.
 const END_OF_TURN_SILENCE_MS = 1500;
 // The app refreshes a conversation's context well before this size, which is what keeps turns cheap.
-// This is only a backstop, in case a refresh can't happen, set above the replayed text history so it never trims that.
-const CONTEXT_TRIGGER_TOKENS = "12000";
-const CONTEXT_TARGET_TOKENS = "6000";
+// This is only a backstop, in case a refresh can't happen, set well above the instructions
+// and replayed history together so it never trims those.
+const CONTEXT_TRIGGER_TOKENS = "24000";
+const CONTEXT_TARGET_TOKENS = "16000";
 
 export interface LiveTokenRequest {
   plan: AiPlan;

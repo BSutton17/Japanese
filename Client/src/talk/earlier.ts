@@ -30,7 +30,9 @@ const ASKS_FOR_PRACTICE = /\b(?:sentences?|review|recap|quiz)\b|\b(?:move on|nex
 
 /** She forgets a request like "teach me new words" when she reconnects, so it's carried over until they ask for something else. */
 function stillWantsWords(turns: readonly Line[]): boolean {
-  const request = turns.findLast((turn) => turn.role === "learner" && (ASKS_FOR_WORDS.test(turn.text) || ASKS_FOR_PRACTICE.test(turn.text)));
+  const request = turns
+    .filter((turn) => turn.role === "learner" && (ASKS_FOR_WORDS.test(turn.text) || ASKS_FOR_PRACTICE.test(turn.text)))
+    .at(-1);
   return Boolean(request) && !ASKS_FOR_PRACTICE.test(request!.text);
 }
 

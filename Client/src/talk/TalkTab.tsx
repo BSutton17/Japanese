@@ -207,6 +207,7 @@ export function TalkTab() {
             <div><dt>Screen stays on</dt><dd>{state.diagnostics.wakeLock}</dd></div>
             <div><dt>Connections</dt><dd>{state.diagnostics.connections}</dd></div>
             <div><dt>Unexpected drops</dt><dd>{state.diagnostics.drops}</dd></div>
+            <div><dt>Last problem</dt><dd>{state.diagnostics.lastProblem}</dd></div>
             <div><dt>AI plan</dt><dd>{state.diagnostics.plan}</dd></div>
             <div><dt>Tokens used</dt><dd>{state.diagnostics.tokens.toLocaleString()}</dd></div>
             <div><dt>Running as</dt><dd>{state.diagnostics.installed ? "Installed app" : "Browser"}</dd></div>

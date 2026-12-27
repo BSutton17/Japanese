@@ -2,6 +2,7 @@ import { api, ApiError, localDate, type AiPlan, type TalkMode, type TalkTurn, ty
 import { getSettings } from "../settings";
 import { AudioPlayer, MicCapture, bytesToBase64 } from "./audio";
 import { EchoDetector, soundsLikeHer } from "./echo";
+import { closeReason, describeProblem } from "./problem";
 import { earlierInSession } from "./earlier";
 
 export type TalkStatus = "idle" | "starting" | "connecting" | "listening" | "speaking" | "reconnecting" | "ended" | "error";
@@ -13,6 +14,8 @@ export interface TalkDiagnostics {
   wakeLock: string;
   connections: number;
   drops: number;
+  /** Why the last connection failed or dropped. */
+  lastProblem: string;
   tokens: number;
   installed: boolean;
   plan: string;
@@ -71,6 +74,8 @@ const STAGE_DIRECTIONS = /<[^<>]*>|\{[^{}]*\}/g;
 // price. Only audio counts, so a longer text history can't make it refresh again straight away.
 const CONTEXT_REFRESH_AUDIO_TOKENS = 3000;
 // The SDK waits forever if a connection closes before it opens, so this bounds that wait.
+// A connection that lasted this long was working, even if nobody said anything.
+const WORKED_FOR_MS = 30_000;
 const CONNECT_TIMEOUT_MS = 15_000;
 // How long a silence lasts before Yuki offers something to talk about. Then she leaves them be.
 const QUIET_NUDGES_MS = [20_000, 60_000];
@@ -110,7 +115,7 @@ export class TalkEngine {
     micLevel: 0,
     seconds: 0,
     echoDetected: false,
-    diagnostics: { mic: "off", micDetails: "off", audio: "off", wakeLock: "off", connections: 0, drops: 0, tokens: 0, installed: installedAsApp(), plan: "not started", echoProtection: "off" },
+    diagnostics: { mic: "off", micDetails: "off", audio: "off", wakeLock: "off", connections: 0, drops: 0, tokens: 0, lastProblem: "none", installed: installedAsApp(), plan: "not started", echoProtection: "off" },
   };
   private context?: AudioContext;
   private mic?: MicCapture;
@@ -122,6 +127,7 @@ export class TalkEngine {
   private startedAt = new Date();
   private stopped = true;
   private reconnectAttempts = 0;
+  private connectedAt = 0;
   private reconnectTimer?: ReturnType<typeof setTimeout>;
   private goAwayTimer?: ReturnType<typeof setTimeout>;
   private leavingConnection = false;
@@ -195,7 +201,7 @@ export class TalkEngine {
       seconds: 0,
       micLevel: 0,
       error: undefined,
-      diagnostics: { mic: "starting", micDetails: "off", audio: "starting", wakeLock: "off", connections: 0, drops: 0, tokens: 0, installed: installedAsApp(), plan: "starting", echoProtection: "off" },
+      diagnostics: { mic: "starting", micDetails: "off", audio: "starting", wakeLock: "off", connections: 0, drops: 0, tokens: 0, lastProblem: "none", installed: installedAsApp(), plan: "starting", echoProtection: "off" },
     });
 
     const context = new AudioContext();
@@ -266,13 +272,13 @@ export class TalkEngine {
           onerror: () => {
             // A failed connection also closes, and that's what starts the retry.
           },
-          onclose: () => {
+          onclose: (event: unknown) => {
             if (opened) {
-              this.onClose(opened);
+              this.onClose(opened, closeReason(event));
               return;
             }
             closedDuringSetup = true;
-            failSetup(new Error("Closed while connecting."));
+            failSetup(new Error(closeReason(event)));
           },
         },
       }) as unknown as Promise<LiveSession>;
@@ -296,11 +302,11 @@ export class TalkEngine {
         return;
       }
       if (closedDuringSetup) {
-        this.scheduleReconnect();
+        this.scheduleReconnect("closed while connecting");
         return;
       }
       this.session = session;
-      this.reconnectAttempts = 0;
+      this.connectedAt = Date.now();
       this.lastActivityAt = Date.now();
       this.contextAudioTokens = 0;
       this.diagnose({ connections: this.state.diagnostics.connections + 1, plan: token.plan === "paid" ? "Paid" : "Free" });
@@ -321,7 +327,7 @@ export class TalkEngine {
         this.fail(error.message);
         return;
       }
-      this.scheduleReconnect();
+      this.scheduleReconnect(error instanceof Error ? error.message : String(error));
     }
   }
 
@@ -481,6 +487,8 @@ export class TalkEngine {
 
     const content = message.serverContent;
     if (!content) return;
+    // Only now is the connection known to work. Google can accept one, then refuse the first message.
+    this.reconnectAttempts = 0;
 
     if (content.interrupted) {
       if (this.player?.isPlaying && Date.now() - this.lineStartedAt < INSTANT_INTERRUPTION_MS) this.suspectEcho();
@@ -555,19 +563,22 @@ export class TalkEngine {
     void this.connect();
   }
 
-  private onClose(closed: LiveSession): void {
+  private onClose(closed: LiveSession, reason: string): void {
     // A session this engine already replaced or stopped needs nothing further.
     if (this.stopped || this.session !== closed) return;
     this.session = undefined;
     this.diagnose({ drops: this.state.diagnostics.drops + 1 });
-    this.scheduleReconnect();
+    if (Date.now() - this.connectedAt > WORKED_FOR_MS) this.reconnectAttempts = 0;
+    this.scheduleReconnect(reason);
   }
 
-  private scheduleReconnect(): void {
+  private scheduleReconnect(reason: string): void {
     if (this.stopped || this.reconnectTimer) return;
     this.reconnectAttempts += 1;
-    if (this.reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
-      this.fail("Couldn't reach the tutor. Check your connection, then try again.");
+    this.diagnose({ lastProblem: reason });
+    const problem = describeProblem(reason);
+    if (problem.final || this.reconnectAttempts > MAX_RECONNECT_ATTEMPTS) {
+      this.fail(`${problem.message} (${reason})`);
       return;
     }
     this.update({ status: "reconnecting" });

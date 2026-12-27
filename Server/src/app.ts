@@ -73,6 +73,14 @@ function shortLines(value: unknown, count: number, length: number): string[] {
 
 const MAX_EARLIER_QUESTIONS = 60;
 
+/** The kind of problem Google reported, which the app acts on. Its own words stay in the server's log. */
+function whyUnavailable(error: unknown): string {
+  const { message = "", status } = (error ?? {}) as { message?: string; status?: number };
+  if (/credit|prepay|payment|spending cap|billing account/i.test(message)) return "Gemini credits or billing problem.";
+  if (status === 429 || /quota|resource.?exhausted/i.test(message)) return "Gemini quota reached.";
+  return `The tutor isn't available right now.${typeof status === "number" ? ` Google error ${status}.` : ""}`;
+}
+
 function parseEarlier(value: unknown): EarlierInSession | undefined {
   if (!value || typeof value !== "object") return undefined;
   const { practiced, learnerLines, questions, wantsWords } = value as Record<string, unknown>;
@@ -390,7 +398,7 @@ export function createApp({
       return c.json({ ...token, plan, mode, greeting: prompts.greeting, quietPrompt: prompts.quiet, switchPrompt: prompts.switched });
     } catch (error) {
       console.error("Couldn't create a Gemini token:", error);
-      return c.json({ error: "The tutor isn't available right now." }, 503);
+      return c.json({ error: whyUnavailable(error) }, 503);
     }
   });
 
