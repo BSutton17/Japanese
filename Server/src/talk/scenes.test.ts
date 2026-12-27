@@ -58,7 +58,7 @@ describe("topics tutoring and conversation share", () => {
       expect(conversation).toContain(`- ${japanese} "${english}"`);
     }
     expect(tutor).toMatch(/ask two or three of the topic's questions, one at a time, in Japanese only/);
-    expect(conversation).toMatch(/Use the questions under "Topics for this conversation"/);
+    expect(conversation).toMatch(/take a question from "Ideas for when talk runs dry"/);
   });
 
   it("vary from one conversation to the next, starting with what lessons are on", () => {

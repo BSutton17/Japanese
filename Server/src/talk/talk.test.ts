@@ -346,7 +346,7 @@ describe("tutor instructions", () => {
   it("has conversation use what tutoring just taught, and pick new words from what it teaches next", () => {
     const text = instructions();
     expect(text).toMatch(/Lean on "Words they've been learning with you recently"/);
-    expect(text).toMatch(/Take new words from "Good new words to teach next", which go with these topics/);
+    expect(text).toMatch(/Take new words from "Good new words to teach next", and never pick a harder one yourself/);
   });
 
   it("teaches two words at a time, in curriculum order, skipping ones already learned", () => {
@@ -463,9 +463,12 @@ describe("tutor instructions", () => {
     expect(line("野球を見ますか?", { taughtWords: taught("見る"), knownPhrases: new Set(["野球"]) })).not.toMatch(/teach first/);
   });
 
-  it("covers many topics in conversation, teaching new words as it goes", () => {
+  it("follows what they say in conversation instead of going through topics, teaching new words as it goes", () => {
     const text = instructions();
-    expect(text).toMatch(/Cover many topics/);
+    expect(text).toMatch(/Let their last answer decide what you say next/);
+    expect(text).toMatch(/Never announce a topic/);
+    expect(text).not.toMatch(/Cover many topics|question should come from the topic list/);
+    expect(TALK_PROMPTS.conversation.greeting).not.toMatch(/質問のリスト/);
     expect(text).toMatch(/First say what it means in English, then say it in Japanese, and only then ask your question with it/);
     expect(instructions({ earlier: { practiced: [], learnerLines: [], questions: ["誰とゲームをしますか"] } })).toMatch(/Don't ask any of them again[^\n]*\n誰とゲームをしますか/);
   });
