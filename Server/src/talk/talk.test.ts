@@ -46,11 +46,11 @@ describe("tutor instructions", () => {
   it("keeps conversation to words they know, and never translates unless they ask or are lost", () => {
     const text = instructions();
     expect(text).toMatch(/Build what you say from "Words they already know by ear"/);
-    expect(text).toMatch(/at most one word or phrase per reply that isn't in "Words they already know by ear", greetings included/);
-    expect(text).toMatch(/Never follow your Japanese with an English translation or meaning[^\n]*unless they ask for it/);
-    expect(text).toMatch(/explain it in English only if they ask or are lost/);
+    expect(text).toMatch(/If you need a word that isn't one of those, teach it first/);
+    expect(text).toMatch(/Never follow your Japanese sentences with an English translation or meaning[^\n]*unless they ask for it/);
+    expect(text).toMatch(/teach each new word in English before the Japanese sentence that uses it/);
     expect(text).not.toMatch(/Long time no see!/);
-    expect(TALK_PROMPTS.conversation.greeting).toMatch(/英語の訳や意味は付けないで/);
+    expect(TALK_PROMPTS.conversation.greeting).toMatch(/英語の訳は付けないで/);
     expect(text).toMatch(/If they say they don't understand[^\n]*the meaning of the word they asked about, what your whole question meant, and then the question again in shorter, simpler Japanese/);
     expect(TALK_PROMPTS.conversation.greeting).toMatch(/やさしい言葉だけ/);
     expect(instructions({ mode: "tutor" })).not.toMatch(/## Making sure they understand you/);
@@ -441,10 +441,32 @@ describe("tutor instructions", () => {
     for (const { questions } of SCENES) for (const { english } of questions) expect(plan).not.toContain(`"${english}"`);
   });
 
+  it("marks the words to teach before each conversation question, unless they know them by ear", () => {
+    const id = (spelling: string) => WORDS.find((word) => word.word === spelling)!.id;
+    const taught = (...words: string[]) => new Map(words.map((word) => [id(word), "2026-12-20"] as const));
+    const covered = new Map(SCENES.filter(({ topic }) => topic !== "Sports" && topic !== "Anime and books").map(({ questions }) => [questions[0]!.japanese, "2026-12-27"] as const));
+    const line = (question: string, overrides: Parameters<typeof instructions>[0]) => {
+      const found = instructions({ covered, today: "2026-12-27", ...overrides }).split("\n").find((text) => text.startsWith(`- ${question} "`));
+      expect(found, question).toBeDefined();
+      return found;
+    };
+    const manga = "漫画を読みますか?";
+    expect(line(manga, { taughtWords: taught("読む") })).toMatch(/\(teach first: 漫画, "manga, comics"\)$/);
+    expect(line(manga, { taughtWords: taught("読む", "漫画") })).not.toMatch(/teach first/);
+    // Having only read it doesn't count, and nor does a word they asked about.
+    expect(line(manga, { taughtWords: taught("読む"), cards: new Map([[id("漫画"), {} as Card]]) })).toMatch(/teach first: 漫画/);
+    expect(line(manga, { taughtWords: taught("読む", "漫画"), askedWords: new Map([[id("漫画"), "2026-12-26"]]) })).toMatch(/teach first: 漫画/);
+    // Taught earlier in this conversation, so she doesn't teach it again after a reconnect.
+    expect(line(manga, { taughtWords: taught("読む"), earlier: { practiced: ["漫画"], learnerLines: [] } })).not.toMatch(/teach first/);
+    // Words that aren't in the vocabulary list are tracked as phrases.
+    expect(line("野球を見ますか?", { taughtWords: taught("見る") })).toMatch(/teach first: 野球, "baseball"/);
+    expect(line("野球を見ますか?", { taughtWords: taught("見る"), knownPhrases: new Set(["野球"]) })).not.toMatch(/teach first/);
+  });
+
   it("covers many topics in conversation, teaching new words as it goes", () => {
     const text = instructions();
     expect(text).toMatch(/Cover many topics/);
-    expect(text).toMatch(/teach that word first: say it, give its meaning in English, then ask your question with it/);
+    expect(text).toMatch(/First say what it means in English, then say it in Japanese, and only then ask your question with it/);
     expect(instructions({ earlier: { practiced: [], learnerLines: [], questions: ["誰とゲームをしますか"] } })).toMatch(/Don't ask any of them again[^\n]*\n誰とゲームをしますか/);
   });
 

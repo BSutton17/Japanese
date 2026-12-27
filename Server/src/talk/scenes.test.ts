@@ -51,7 +51,8 @@ describe("topics tutoring and conversation share", () => {
 
   it("give tutoring and conversation the same questions", () => {
     const tutor = instructions({ mode: "tutor" });
-    const conversation = instructions();
+    const taughtWords = new Map(SCENES.flatMap(sceneWords).flatMap(({ word }) => (word ? [[word.id, "2026-12-20"] as const] : [])));
+    const conversation = instructions({ taughtWords });
     for (const { japanese, english } of SCENES.slice(0, 2).flatMap(({ questions }) => questions)) {
       expect(tutor).toContain(`- ${japanese}\n`);
       expect(conversation).toContain(`- ${japanese} "${english}"`);
