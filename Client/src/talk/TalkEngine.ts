@@ -1,3 +1,6 @@
+// Imported up front, not when a conversation starts. An update deletes the old version's separate files
+// while it's still open, which once left it unable to connect until the app was opened again.
+import { GoogleGenAI } from "@google/genai";
 import { api, ApiError, localDate, type AiPlan, type TalkMode, type TalkTurn, type TalkUsage } from "../api";
 import { getSettings } from "../settings";
 import { AudioPlayer, MicCapture, bytesToBase64 } from "./audio";
@@ -252,8 +255,6 @@ export class TalkEngine {
       this.plan = token.plan;
       this.quietPrompt = token.quietPrompt;
 
-      const { GoogleGenAI } = await import("@google/genai");
-      if (this.stopped) return;
       const client = new GoogleGenAI({ apiKey: token.token, httpOptions: { apiVersion: token.apiVersion } });
       let opened: LiveSession | undefined;
       let closedDuringSetup = false;
