@@ -283,7 +283,7 @@ describe("tutor instructions", () => {
     const text = instructions({ mode: "tutor" });
     expect(offeredWords(text).slice(0, 4)).toEqual(["おはよう", "こんばんは", "おやすみ", "お久しぶり"]);
     expect(text).toMatch(/\nThe lesson plan:\nTopic 1: Greetings and catching up\nNew words:\n- おはよう: good morning\n/);
-    expect(text).toMatch(/\nQuestions:\n- 元気ですか\? "How are you\?"\n[\s\S]*\nTopic 2: Games\nNew words:\n- ゲーム: game/);
+    expect(text).toMatch(/\nQuestions, to ask in Japanese only:\n- 元気ですか\?\n[\s\S]*\nTopic 2: Games\nNew words:\n- ゲーム: game/);
     expect(offeredWords(text)).not.toContain("夏");
   });
 
@@ -431,6 +431,14 @@ describe("tutor instructions", () => {
     expect(text).toMatch(/Don't greet them, start over, or announce the topic again/);
     expect(text).toMatch(/They asked you to teach them new words, and that still stands/);
     expect(instructions({ mode: "tutor", earlier: { ...earlier, wantsWords: false } })).not.toMatch(/that still stands/);
+  });
+
+  it("asks about their life in Japanese only, with no English of the questions to read out", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).toMatch(/ask it in Japanese only, from the first word/);
+    expect(text).toMatch(/"Ask me in Japanese", or just "Japanese", is a request, not an attempt/);
+    const plan = text.split("\nThe lesson plan:\n")[1]!;
+    for (const { questions } of SCENES) for (const { english } of questions) expect(plan).not.toContain(`"${english}"`);
   });
 
   it("covers many topics in conversation, teaching new words as it goes", () => {

@@ -53,7 +53,8 @@ describe("topics tutoring and conversation share", () => {
     const tutor = instructions({ mode: "tutor" });
     const conversation = instructions();
     for (const { japanese, english } of SCENES.slice(0, 2).flatMap(({ questions }) => questions)) {
-      for (const text of [tutor, conversation]) expect(text).toContain(`- ${japanese} "${english}"`);
+      expect(tutor).toContain(`- ${japanese}\n`);
+      expect(conversation).toContain(`- ${japanese} "${english}"`);
     }
     expect(tutor).toMatch(/ask two or three of the topic's questions, one at a time, in Japanese only/);
     expect(conversation).toMatch(/Use the questions under "Topics for this conversation"/);
