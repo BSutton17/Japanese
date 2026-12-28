@@ -209,7 +209,7 @@ export function createApp({
   const voiceWords = async (memory: TutorMemory) => {
     const voice = await talkStore.voiceWords();
     const known = (memory.known ?? []).map((note) => note.text);
-    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught, phrases: voice.phrases, heard: voice.heard, asked: voice.asked, saved: voice.saved, struggling: voice.struggling, understood: voice.understood, covered: voice.covered };
+    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught, phrases: voice.phrases, heard: voice.heard, asked: voice.asked, saved: voice.saved, recent: voice.recent, struggling: voice.struggling, understood: voice.understood, covered: voice.covered };
   };
 
   const refreshTopics = async (today: string, plan: AiPlan) => {
@@ -369,7 +369,7 @@ export function createApp({
       talkStore.getMemory(),
       talkStore.getTopics(date),
     ]);
-    const { spoken: spokenWords, taught: taughtWords, phrases: knownPhrases, heard: heardWords, asked: askedWords, saved: savedWords, struggling, understood, covered } = await voiceWords(memory);
+    const { spoken: spokenWords, taught: taughtWords, phrases: knownPhrases, heard: heardWords, asked: askedWords, saved: savedWords, recent: recentTalk, struggling, understood, covered } = await voiceWords(memory);
     const level = describeAbility(progress.ability);
     const instructions = buildTutorInstructions({
       mode,
@@ -388,6 +388,7 @@ export function createApp({
       heardWords,
       askedWords,
       savedWords,
+      recentTalk,
       struggling,
       understood,
       covered,

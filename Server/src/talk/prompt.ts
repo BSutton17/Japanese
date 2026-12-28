@@ -28,6 +28,9 @@ const MAX_FROM_QUESTIONS = 4;
 // Saved words lead each lesson a few at a time, and the rest are there for when they ask.
 const MAX_FROM_SAVED = 6;
 const MAX_SAVED_LISTED = 60;
+// Words from their conversations open each lesson, along with sentences she said.
+const MAX_FROM_TALKS = 12;
+const MAX_TALK_SENTENCES = 10;
 const REVIEW_MIN_RANK = 40;
 const WORD_BY_ID = new Map(WORDS.map((word) => [word.id, word]));
 // More than she needs, so she can skip any that are hard to use in a sentence.
@@ -42,6 +45,7 @@ const TUTOR_WORDS_PER_TOPIC = 8;
 const CONVERSATION_WORDS_PER_TOPIC = 4;
 const SPARE_WORDS = 20;
 const MAX_TAUGHT_PER_QUESTION = 2;
+const STOP_FOR_SENTENCES = "(stop: sentences with these first)";
 // Two new words at a time is what they asked for: enough to make sentences with, few enough to keep.
 const WORDS_PER_SET = 2;
 // Words she used in conversation come in as their own set, once every few curriculum sets, and only
@@ -79,6 +83,8 @@ export interface TutorContext {
   askedWords?: ReadonlyMap<string, string>;
   /** Words they asked her to save for later and haven't learned since, with the date, by word id. */
   savedWords?: ReadonlyMap<string, string>;
+  /** The words, by id, and sentences she used in their latest conversations, newest first. */
+  recentTalk?: { words: readonly string[]; sentences: readonly string[] };
   /** Whether they've often been lost in their latest conversations. */
   struggling?: boolean;
   /** The practiced questions they've understood by ear and answered. */
@@ -225,6 +231,8 @@ Whatever they ask for about the lesson comes before this plan, and stays in forc
 ## The rhythm of a lesson
 Work through "The lesson plan" one topic at a time, in order. When you begin a topic, and only then, say once in one short English sentence what it is, as in: Let's talk about games. Stay on that topic, and never use a word from a later topic to fill time.
 Give each topic time: at least five sentences and three questions before moving on, unless they ask to skip it.
+When the plan has "Words and phrases from your conversations", that topic comes first, before any other. It gets them ready for the next conversation, so go through all of it: teach its words, and practice the sentences listed there, which are ones you really said to them. For each sentence, say in English what it means, say it in Japanese, and have them say it. Then ask them the ones that are questions, in Japanese only, for them to answer. Leave out a sentence only if it makes no sense on its own.
+Never teach a third word in a row. Where the plan says "(stop: sentences with these first)", do steps 2 and 3 with the words just taught before the next word.
 Within a topic, repeat three steps: teach two new words, practice them in sentences, then use them in a short conversation.
 1. Teach the topic's next two new words or phrases, one at a time. If you've taught them all, use "More new words". Every round starts with new words. For each, first say in English what it means and when people say it, then say the Japanese word on its own, twice, slowly, then have them say it once, as in: Next, "to wait". 待つ。 待つ。 Your turn. Or: Next, what you say when you leave home, like "I'm off, see you later". いってきます。 いってきます。 Your turn. For a verb, also teach its polite form, as in 待ちます. Don't ask for any sentences until both are taught.
 - They must always know what a word means before you ask them to say it. Never ask them to say a word you haven't explained yet.
@@ -297,12 +305,21 @@ function describeLesson({ spelling, reading, meaning }: LessonWord): string {
 }
 
 /** What a lesson follows: each topic's new words, with the questions they lead to. */
-function lessonPlan(asked: readonly LessonWord[], topics: readonly TopicPlan[], spare: readonly LessonWord[]): string {
+/** Two words, then a stop for sentences, so she doesn't go straight through the whole list. */
+function inPairs(words: readonly LessonWord[]): string {
+  return chunks(words, WORDS_PER_SET)
+    .map((pair) => `${pair.map((entry) => `- ${describeLesson(entry)}`).join("\n")}\n${STOP_FOR_SENTENCES}`)
+    .join("\n");
+}
+
+function lessonPlan(fromTalks: readonly LessonWord[], sentences: readonly string[], topics: readonly TopicPlan[], spare: readonly LessonWord[]): string {
   const list = (words: readonly LessonWord[]) => words.map((entry) => `- ${describeLesson(entry)}`).join("\n");
   return [
-    ...(asked.length ? [`Before the first topic, teach these two at a time, with a couple of sentences after each two:\n${list(asked)}`] : []),
+    ...(fromTalks.length
+      ? [`Topic 1: Words and phrases from your conversations\nTeach every one, even any they know from reading.\nNew words:\n${inPairs(fromTalks)}${sentences.length ? `\nSentences you said to them in conversation:\n${sentences.map((sentence) => `* ${sentence}`).join("\n")}` : ""}`]
+      : []),
     ...topics.map(({ topic, words, questions }, index) =>
-      [`Topic ${index + 1}: ${topic}`, ...(words.length ? [`New words:\n${list(words)}`] : []), `Questions, to ask in Japanese only:\n${questions.map(({ japanese }) => `- ${japanese}`).join("\n")}`].join("\n"),
+      [`Topic ${index + (fromTalks.length ? 2 : 1)}: ${topic}`, ...(words.length ? [`New words:\n${inPairs(words)}`] : []), `Questions, to ask in Japanese only:\n${questions.map(({ japanese }) => `- ${japanese}`).join("\n")}`].join("\n"),
     ),
     ...(spare.length ? [`More new words, for when a topic's run out or they ask for more:\n${list(spare)}`] : []),
   ].join("\n");
@@ -366,7 +383,7 @@ function japaneseDifficulty(ability: number): string {
 }
 
 export function buildTutorInstructions(context: TutorContext): string {
-  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map(), knownPhrases = new Set(), heardWords = new Map(), askedWords = new Map(), savedWords = new Map(), struggling = false, understood = new Set(), covered = new Map(), today = "9999" } = context;
+  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map(), knownPhrases = new Set(), heardWords = new Map(), askedWords = new Map(), savedWords = new Map(), recentTalk, struggling = false, understood = new Set(), covered = new Map(), today = "9999" } = context;
   const speaking = memory?.speakingAbility ?? null;
   const spokenAbility = spokenWords.size ? abilityFrom(computeSpokenLevels(spokenWords)) : 0;
   // Words they've said aloud count as known too, so what they learn by voice comes up again in either mode.
@@ -432,7 +449,19 @@ export function buildTutorInstructions(context: TutorContext): string {
     .filter(({ word }) => !askedIds.has(word!.id))
     .slice(0, MAX_FROM_SAVED)
     .map((entry) => ({ ...entry, meaning: `${entry.meaning} (they asked you to save this)` }));
-  const leading = [...fromQuestions, ...fromSaved];
+  const chosenIds = new Set([...askedIds, ...fromSaved.map(({ word }) => word!.id)]);
+  const fromRecent = (recentTalk?.words ?? [])
+    .map((id) => WORD_BY_ID.get(id))
+    .filter((word): word is Word => Boolean(word))
+    .filter((word) => !chosenIds.has(word.id) && !askedWords.has(word.id) && !knownByVoice(word) && !toldYou.includes(word.word) && !practicedToday.some((text) => text.includes(word.word)))
+    .filter((word) => LEVEL_ORDER.indexOf(word.level) <= levelLimit || CURRICULUM.some((entry) => entry.word?.id === word.id))
+    .slice(0, Math.max(0, MAX_FROM_TALKS - chosenIds.size))
+    .map((word) => CURRICULUM.find((item) => item.word?.id === word.id) ?? lessonWord(word));
+  const leading = [...fromQuestions, ...fromSaved, ...fromRecent];
+  // Sentences that use the words being taught come first.
+  const usesLeading = (sentence: string) => wordsIn(sentence).some((id) => leading.some(({ word }) => word?.id === id));
+  const talkSentences = (recentTalk?.sentences ?? []).filter((sentence) => !practicedToday.some((text) => text.includes(sentence.replace(/[。！!？?]+$/, ""))));
+  const sentencesToPractice = [...talkSentences.filter(usesLeading), ...talkSentences.filter((sentence) => !usesLeading(sentence))].slice(0, MAX_TALK_SENTENCES);
   const leadingIds = new Set(leading.map(({ word }) => word?.id));
   const fromConversation = [...heardWords]
     .map(([id, conversations]) => ({ word: WORD_BY_ID.get(id), conversations }))
@@ -518,7 +547,7 @@ export function buildTutorInstructions(context: TutorContext): string {
     mode === "conversation"
       ? `Good new words to teach next, when one fits naturally:\n${upcoming.map(describeLesson).join("\n") || "None."}`
       : topicPlans.length
-        ? `The lesson plan:\n${lessonPlan(leading, topicPlans, spare)}${unasked.length > TUTOR_TOPICS ? `\nAfter these topics come: ${unasked.slice(TUTOR_TOPICS).map(({ topic }) => topic).join(", ")}.` : ""}`
+        ? `The lesson plan:\n${lessonPlan(leading, sentencesToPractice, topicPlans, spare)}${unasked.length > TUTOR_TOPICS ? `\nAfter these topics come: ${unasked.slice(TUTOR_TOPICS).map(({ topic }) => topic).join(", ")}.` : ""}`
         : `The lesson plan. They've finished every topic, so teach these new words two at a time, and ask questions that use them:\n${wordSets(chosenSets)}`;
   // The words she taught most recently, for review. The commonest few, like これ or する, come up anyway.
   const toReview = [...taughtWords]

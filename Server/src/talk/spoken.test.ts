@@ -161,6 +161,28 @@ describe("words they ask her to save", () => {
   });
 });
 
+describe("what she said in conversation", () => {
+  const talk = [
+    { role: "tutor" as const, text: "こんにちは！最近、なにか予定はありますか?" },
+    { role: "learner" as const, text: "家族と旅行します。" },
+    { role: "tutor" as const, text: "いいですね！どこに行きますか?" },
+    { role: "learner" as const, text: "いいですね" },
+    { role: "tutor" as const, text: "楽しそうです。" },
+    { role: "learner" as const, text: "はい。" },
+  ];
+
+  it("is kept for lessons, words and sentences, except what they said themselves", () => {
+    const { recent } = combineRecords([{ date: "2026-12-27", record: voiceRecord(talk) }]);
+    expect(recent.words.map((id) => WORDS.find((word) => word.id === id)!.word)).toContain("予定");
+    expect(recent.sentences).toEqual(["こんにちは！", "最近、なにか予定はありますか?", "どこに行きますか?", "楽しそうです。"]);
+  });
+
+  it("is only from conversations, not lessons", () => {
+    const lesson = [{ role: "tutor" as const, text: 'Next, "wind". 風。 風。 Your turn.' }, { role: "learner" as const, text: "風" }];
+    expect(combineRecords([{ date: "2026-12-27", record: voiceRecord(lesson) }]).recent).toEqual({ words: [], sentences: [] });
+  });
+});
+
 describe("set phrases from the curriculum", () => {
   it("are found only when they say them, not when she does", () => {
     expect(phrasesIn([{ role: "tutor", text: `Let's learn お久しぶり, which means "long time no see".` }])).toEqual([]);

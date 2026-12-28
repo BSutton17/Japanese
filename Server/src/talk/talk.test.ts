@@ -392,7 +392,7 @@ describe("tutor instructions", () => {
       spokenWords: new Map([[tea.id, 2]]),
       askedWords: new Map([[tea.id, "2026-12-22"]]),
     });
-    expect(text).toMatch(/Before the first topic, teach these[^\n]*:\n- お茶 \(おちゃ\): tea \(they asked what this means\)\nTopic 1/);
+    expect(text).toMatch(/Topic 1: Words and phrases from your conversations\n[^\n]*\nNew words:\n- お茶 \(おちゃ\): tea \(they asked what this means\)\n[^\n]*\nTopic 2/);
     expect(text).toMatch(/Use them to build sentences:\nNone yet\./);
     expect(offeredWords(text).filter((word) => word === "お茶")).toHaveLength(1);
   });
@@ -446,13 +446,30 @@ describe("tutor instructions", () => {
     const names = ["都市", "予定", "公園", "文章", "会話", "正しい", "短い", "練習"];
     const savedWords = new Map(names.map((name) => [id(name), "2026-12-27"] as const));
     const text = instructions({ mode: "tutor", savedWords });
-    const lead = text.split("with a couple of sentences after each two:\n")[1]!.split("\nTopic 1")[0]!;
+    const lead = text.split("\nTopic 1: Words and phrases from your conversations\n")[1]!.split("\nTopic 2")[0]!;
     expect(lead.match(/they asked you to save this/g)).toHaveLength(6);
     const list = text.split("starting from the top:\n")[1]!.split("\n\n")[0]!;
     for (const name of names) expect(list).toContain(name);
     expect(new Set(offeredWords(text)).size).toBe(offeredWords(text).length);
     expect(text).toMatch(/not anything else, such as a sentence or a recording, so never claim it did/);
     expect(instructions({ mode: "tutor" })).not.toMatch(/starting from the top:/);
+  });
+
+  it("opens lessons with the words and sentences from their latest conversations", () => {
+    const id = (spelling: string) => WORDS.find((word) => word.word === spelling)!.id;
+    const recentTalk = { words: ["旅行", "予定", "食べ物", "来年", "視野"].map(id), sentences: ["いいですね！", "最近、なにか予定はありますか?", "どんな食べ物が食べたいですか?"] };
+    const spokenWords = new Map([[id("旅行"), 1]]);
+    const topic = (overrides: Parameters<typeof instructions>[0]) =>
+      instructions({ mode: "tutor", ability: 1, recentTalk, spokenWords, ...overrides }).split("\nThe lesson plan:\n")[1]!.split("\nTopic 2")[0]!;
+    const first = topic({});
+    // They already say 旅行, and 視野 is far past their level.
+    expect(first).toMatch(/^Topic 1: Words and phrases from your conversations\n[^\n]*\nNew words:\n- 予定[^\n]*\n- 食べ物[^\n]*\n\(stop[^\n]*\n- 来年/);
+    expect(first).not.toMatch(/- 旅行|視野/);
+    // Sentences with the new words come before a plain reaction.
+    expect(first).toMatch(/\n\* 最近、なにか予定はありますか\?\n\* どんな食べ物が食べたいですか\?\n\* いいですね！/);
+    // After a reconnect, what's been practiced is done.
+    expect(topic({ earlier: { practiced: ["予定", "食べ物"], learnerLines: [] } })).not.toMatch(/- 予定|- 食べ物/);
+    expect(instructions({ mode: "tutor" })).toMatch(/The lesson plan:\nTopic 1: Greetings/);
   });
 
   it("answers what level they are with one level, and holds a verdict until it's asked for", () => {
