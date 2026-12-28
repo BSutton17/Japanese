@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { computeSpokenLevels } from "../progress/progress.js";
 import { WORDS } from "../vocab/words.js";
-import { combineRecords, followed, idsAsked, idsHeard, phrasesIn, voiceRecord, withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
+import { combineRecords, followed, idsAsked, idsSaved, idsHeard, phrasesIn, voiceRecord, withKnownWords, wordsClaimedKnown, wordsIn, wordsSaid, wordsTaught } from "./spoken.js";
 
 const spelled = (ids: string[]) => ids.map((id) => WORDS.find((word) => word.id === id)!.word);
 
@@ -119,6 +119,45 @@ describe("what saved conversations show", () => {
     ]);
     expect(words.said.get(id("駅"))).toBe(2);
     expect(words.taught.get(id("駅"))).toBe("2026-12-18");
+  });
+});
+
+describe("words they ask her to save", () => {
+  const her = (text: string) => ({ role: "tutor" as const, text });
+  const them = (text: string) => ({ role: "learner" as const, text });
+  const spelled = (ids: Iterable<string>) => [...ids].map((id) => WORDS.find((word) => word.id === id)!.word);
+  const chat = [her("こんにちは！最近、なにか予定はありますか?"), them("家族と旅行します。"), her("楽しそうですね。どこの都市に行きますか?")];
+  const request = them("I want you to save this. I want all of the words that you said today to be saved so we can be taught later.");
+
+  it("are all of hers, without words that only sound the same", () => {
+    const saved = spelled(idsSaved([...chat, request]));
+    expect(saved).toEqual(expect.arrayContaining(["予定", "都市", "最近"]));
+    for (const wrong of ["思想", "はあ", "今日", "旅行"]) expect(saved).not.toContain(wrong);
+    expect(idsSaved(chat)).toEqual([]);
+  });
+
+  it("are just the latest for a single word", () => {
+    const saved = spelled(idsSaved([...chat, them("Can you save that word?")]));
+    expect(saved).toContain("都市");
+    expect(saved).not.toContain("予定");
+  });
+
+  it("need an actual request", () => {
+    for (const line of ["I don't remember the words.", "Do you remember the word?", "What does that word mean?", "Let's learn some more words."]) {
+      expect(idsSaved([...chat, them(line)]), line).toEqual([]);
+    }
+    for (const line of ["Save these words for later.", "Please remember those words.", "Write down the words you used."]) {
+      expect(idsSaved([...chat, them(line)]).length, line).toBeGreaterThan(0);
+    }
+  });
+
+  it("wait until they learn them, and leave out ones they already say", () => {
+    const first = { date: "2026-12-27", record: voiceRecord([...chat, request]) };
+    expect(spelled(combineRecords([first]).saved.keys())).toEqual(expect.arrayContaining(["予定", "都市"]));
+    const later = { date: "2026-12-28", record: voiceRecord([her("どうですか?"), them("予定があります。")]) };
+    const after = spelled(combineRecords([first, later]).saved.keys());
+    expect(after).toContain("都市");
+    expect(after).not.toContain("予定");
   });
 });
 

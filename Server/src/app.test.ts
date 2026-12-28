@@ -110,7 +110,7 @@ function setup() {
       const saved = combineRecords(talk.saved.map((session) => ({ date: session.localDate, record: voiceRecord(session.turns) })));
       const said = new Map(talk.spoken);
       for (const [id, count] of saved.said) said.set(id, (said.get(id) ?? 0) + count);
-      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known, phrases: saved.phrases, heard: saved.heard, asked: saved.asked, struggling: saved.struggling, understood: saved.understood, covered: saved.covered };
+      return { said, taught: new Map([...saved.taught, ...talk.taught]), known: saved.known, phrases: saved.phrases, heard: saved.heard, asked: saved.asked, saved: saved.saved, struggling: saved.struggling, understood: saved.understood, covered: saved.covered };
     },
   };
   const app = createApp({
@@ -491,6 +491,26 @@ describe("talk routes", () => {
     expect(instructions.split("Use them to build sentences:\n")[1]!.split("\n")[0]).toContain("図書館");
     expect(instructions).toMatch(/Use these when they ask for a review:\n図書館/);
     expect(talk.memory).toBe(EMPTY_MEMORY);
+  });
+
+  it("save the words they ask her to, for the next lesson and for Settings", async () => {
+    const { app, post, signIn, talk } = setup();
+    const Cookie = await signIn();
+    await app.request("/api/talk/sessions/session-12345", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", Cookie },
+      body: JSON.stringify({
+        ...session,
+        turns: [
+          { role: "tutor", text: "どこの都市に行きますか?" },
+          { role: "learner", text: "Okay, I want all of the words that you said today to be saved." },
+        ],
+      }),
+    });
+    await post("/talk/token", { mode: "tutor" }, Cookie);
+    expect(talk.tokenRequests[0]!.instructions).toMatch(/都市 [^\n]*they asked you to save this/);
+    const memory = (await (await app.request("/api/talk/memory", { headers: { Cookie } })).json()) as { savedWords: string[] };
+    expect(memory.savedWords).toContain("都市");
   });
 
   it("show which words from talking she'll treat as known, newest first", async () => {

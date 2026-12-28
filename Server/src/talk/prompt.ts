@@ -5,7 +5,7 @@ import { conversationTopics, moreSceneWords, openScenes, questionAsked, SCENES, 
 import { wordsIn } from "./spoken.js";
 import type { Word } from "../vocab/types.js";
 import { WORDS } from "../vocab/words.js";
-import { abilityFrom, computeSpokenLevels } from "../progress/progress.js";
+import { abilityFrom, computeSpokenLevels, describeAbility } from "../progress/progress.js";
 import { memoryForTutor, speakingLevelName, type TutorMemory } from "./memory.js";
 import type { DailyTopic } from "./topics.js";
 
@@ -25,6 +25,9 @@ const TEACHABLE = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-na|adj-no|adv)$/;
 // Words they asked about can be question words too, like いつ or どんな.
 const HEARD_TEACHABLE_OR_QUESTION = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-ix|adj-na|adj-no|adj-pn|adv|int|pn)$/;
 const MAX_FROM_QUESTIONS = 4;
+// Saved words lead each lesson a few at a time, and the rest are there for when they ask.
+const MAX_FROM_SAVED = 6;
+const MAX_SAVED_LISTED = 60;
 const REVIEW_MIN_RANK = 40;
 const WORD_BY_ID = new Map(WORDS.map((word) => [word.id, word]));
 // More than she needs, so she can skip any that are hard to use in a sentence.
@@ -74,6 +77,8 @@ export interface TutorContext {
   heardWords?: ReadonlyMap<string, number>;
   /** Words they asked her the meaning of and haven't been taught since, with the date, by word id. */
   askedWords?: ReadonlyMap<string, string>;
+  /** Words they asked her to save for later and haven't learned since, with the date, by word id. */
+  savedWords?: ReadonlyMap<string, string>;
   /** Whether they've often been lost in their latest conversations. */
   struggling?: boolean;
   /** The practiced questions they've understood by ear and answered. */
@@ -130,7 +135,12 @@ const THINKING_PAUSES = `They may pause to think partway through. If they stop o
 const ANSWERING_QUESTIONS = `- Answer in English. The only Japanese in your answer is what they asked for, such as the word or example that is the answer. Say that Japanese as real Japanese, as in: The word for dog is 犬.
 - If they tried something, say first and plainly whether it's right, almost right, or wrong. Then give the correct version if it needs one, and briefly say why.
 - If they start in Japanese and finish with a question in English, answer in English.
-- That Japanese is the thing being asked about, so never reply to it as if they were saying it to you.`;
+- That Japanese is the thing being asked about, so never reply to it as if they were saying it to you.
+- If they ask you to save words, say in one short sentence that they're saved for lessons, because the app saves them by itself when they ask. It can save words, but not anything else, such as a sentence or a recording, so never claim it did.
+- If they ask to learn the words they saved, use "Words they asked you to save". If there's no such list, say there are none waiting yet.
+- If they ask what level they are, name one level in your first sentence, using "If they ask their level". Then give one thing they do well and one thing to work on, each with an example from what they said today. Never dodge it with words like "solid beginner", and never flatter them with a higher level.
+- If they ask you to judge them at the end, or after a number of replies each, count, and say nothing about their level or how good their Japanese is until then. Then stop, and tell them in English: the level, what went well, and the two or three mistakes that matter most, each with the right Japanese.
+- If they ask you not to correct them, don't correct anything until they say otherwise. Carry on in Japanese as if it were right, and remember the mistakes in case they ask later.`;
 
 /** Added for a learner who can't follow ordinary beginner Japanese by ear yet. */
 const EASY_CONVERSATION = `
@@ -171,6 +181,7 @@ Talk the way two friends chat, never like an interview or a set of topics. Easy 
 - Take new words from "Good new words to teach next", and never pick a harder one yourself.
 - Apart from teaching new words that way, speak only Japanese here. Never follow your Japanese sentences with an English translation or meaning, not even for a greeting, unless they ask for it. Wrong: 元気ですか? "How are you?" Right: 元気ですか?
 - If they ask you to translate or explain as you go, do it until they say to stop.
+- Check each reply before you say it. Any word that isn't in "Words they already know by ear" gets taught first or swapped for an easier one, including in small reactions. お寺や公園もたくさんありますから、楽しんでくださいね is far too much. いいですね！京都が好きですか? is right.
 - Because you don't translate, keep it easy. Say things with the words they know by ear, greetings and reactions included. If you need a word that isn't one of those, teach it first, the same way. English loanwords count as new too, such as チェック.
 - If they say they don't understand, ask what something you said means, ask you to say it again a second time, or answer in English because they're lost, help them all the way in one reply: the meaning of the word they asked about, what your whole question meant, and then the question again in shorter, simpler Japanese for them to answer, as in: 最近 means "lately". I asked if you play games these days. ゲームをしますか?
 - From then on, keep your Japanese at that simpler level. If they're lost twice in a row, drop the question, and ask an easier yes or no question about the same topic.
@@ -355,7 +366,7 @@ function japaneseDifficulty(ability: number): string {
 }
 
 export function buildTutorInstructions(context: TutorContext): string {
-  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map(), knownPhrases = new Set(), heardWords = new Map(), askedWords = new Map(), struggling = false, understood = new Set(), covered = new Map(), today = "9999" } = context;
+  const { mode = "conversation", ability, levelName, nextLevel, easingBack, cards, memory, topics = [], specialDays = [], earlier, spokenWords = new Map(), taughtWords = new Map(), knownPhrases = new Set(), heardWords = new Map(), askedWords = new Map(), savedWords = new Map(), struggling = false, understood = new Set(), covered = new Map(), today = "9999" } = context;
   const speaking = memory?.speakingAbility ?? null;
   const spokenAbility = spokenWords.size ? abilityFrom(computeSpokenLevels(spokenWords)) : 0;
   // Words they've said aloud count as known too, so what they learn by voice comes up again in either mode.
@@ -410,6 +421,19 @@ export function buildTutorInstructions(context: TutorContext): string {
       const entry = CURRICULUM.find((item) => item.word?.id === word.id) ?? lessonWord(word);
       return { ...entry, meaning: `${entry.meaning} (they asked what this means)` };
     });
+  // Words they asked her to save, whatever their level, since they chose them.
+  const savedToTeach = [...savedWords]
+    .sort((a, b) => b[1].localeCompare(a[1]))
+    .map(([id]) => WORD_BY_ID.get(id))
+    .filter((word): word is Word => Boolean(word) && !practicedToday.some((text) => text.includes(word!.word)))
+    .map((word) => CURRICULUM.find((item) => item.word?.id === word.id) ?? lessonWord(word));
+  const askedIds = new Set(fromQuestions.map(({ word }) => word?.id));
+  const fromSaved = savedToTeach
+    .filter(({ word }) => !askedIds.has(word!.id))
+    .slice(0, MAX_FROM_SAVED)
+    .map((entry) => ({ ...entry, meaning: `${entry.meaning} (they asked you to save this)` }));
+  const leading = [...fromQuestions, ...fromSaved];
+  const leadingIds = new Set(leading.map(({ word }) => word?.id));
   const fromConversation = [...heardWords]
     .map(([id, conversations]) => ({ word: WORD_BY_ID.get(id), conversations }))
     .filter((entry): entry is { word: Word; conversations: number } => Boolean(entry.word))
@@ -429,7 +453,7 @@ export function buildTutorInstructions(context: TutorContext): string {
   // The words of the topics conversation is about to use come first, so lessons lead straight into it.
   const open = openScenes(understood);
   const scenes = mode === "tutor" ? open : conversationTopics(understood, covered, today, CONVERSATION_TOPICS_FROM_LESSONS, CONVERSATION_TOPICS);
-  const stillNew = (entry: LessonWord) => (entry.word ? !askedWords.has(entry.word.id) && isNew(entry.word, true) : phraseIsNew(entry.spelling));
+  const stillNew = (entry: LessonWord) => (entry.word ? !askedWords.has(entry.word.id) && !leadingIds.has(entry.word.id) && isNew(entry.word, true) : phraseIsNew(entry.spelling));
   // Each topic keeps its questions even when they know all its words. Skipping to the next unknown word
   // instead is how a lesson once opened with 夏, from a topic far down the list.
   // Questions she has asked since this session began are done, so a reconnect carries on instead of asking again.
@@ -476,7 +500,7 @@ export function buildTutorInstructions(context: TutorContext): string {
   // Greetings and everyday phrases first, set by set, with a set of words from conversation now and then.
   const heardSets = chunks(fromConversation, WORDS_PER_SET);
   const lessonSets: LessonWord[][] = [];
-  curriculumSets([...fromQuestions, ...fromCurriculumOnly]).forEach((set, index) => {
+  curriculumSets([...leading, ...fromCurriculumOnly]).forEach((set, index) => {
     lessonSets.push(set);
     if ((index + 1) % CURRICULUM_SETS_BETWEEN_HEARD === 0 && heardSets.length) lessonSets.push(heardSets.shift()!);
   });
@@ -488,13 +512,13 @@ export function buildTutorInstructions(context: TutorContext): string {
     chosenSets.push(set);
     chosen += set.length;
   }
-  const topicWords = [...new Set([...fromQuestions, ...topicPlans.flatMap(({ words }) => words)])];
+  const topicWords = [...new Set([...leading, ...topicPlans.flatMap(({ words }) => words)])];
   const upcoming = topicPlans.length ? topicWords : chosenSets.flat();
   const newWords =
     mode === "conversation"
       ? `Good new words to teach next, when one fits naturally:\n${upcoming.map(describeLesson).join("\n") || "None."}`
       : topicPlans.length
-        ? `The lesson plan:\n${lessonPlan(fromQuestions, topicPlans, spare)}${unasked.length > TUTOR_TOPICS ? `\nAfter these topics come: ${unasked.slice(TUTOR_TOPICS).map(({ topic }) => topic).join(", ")}.` : ""}`
+        ? `The lesson plan:\n${lessonPlan(leading, topicPlans, spare)}${unasked.length > TUTOR_TOPICS ? `\nAfter these topics come: ${unasked.slice(TUTOR_TOPICS).map(({ topic }) => topic).join(", ")}.` : ""}`
         : `The lesson plan. They've finished every topic, so teach these new words two at a time, and ask questions that use them:\n${wordSets(chosenSets)}`;
   // The words she taught most recently, for review. The commonest few, like これ or する, come up anyway.
   const toReview = [...taughtWords]
@@ -504,6 +528,10 @@ export function buildTutorInstructions(context: TutorContext): string {
     .sort((a, b) => b.date.localeCompare(a.date) || a.word.rank - b.word.rank)
     .slice(0, REVIEW_WORDS)
     .map((entry) => entry.word);
+  const progressToNext = describeAbility(spokenAbility);
+  const levelAnswer = hasTalked
+    ? `their speaking and listening are at ${speakingLevelName(speaking ?? spokenAbility)}. By the words they've said aloud, the Progress tab shows ${progressToNext.reached ?? "below N5"}${progressToNext.next ? `, ${progressToNext.percentToNext}% of the way to ${progressToNext.next}` : ""}. Reading is separate, at ${levelName ?? "below N5"}. If today clearly went better or worse than that, say so.`
+    : `you haven't heard them enough to say yet. Judge from today's conversation, and say it's a first guess.`;
   const level = levelName ? `${levelName}, working toward ${nextLevel ?? "mastery"}` : "below N5";
 
   return `# Your voice (the most important rule)
@@ -528,6 +556,7 @@ ${speaking === null ? "" : `In past conversations, they've spoken at about ${spe
       ? "In their latest conversations they often couldn't follow you, so your Japanese was too hard. Speaking a sentence well doesn't mean they'll understand a harder one. Keep it easy the whole time, and only make it a little harder after they've answered several questions in a row without help."
       : "What they actually say matters more than any of this: if they speak in full Japanese sentences, match that level right away and stretch them slightly above it."
   }
+If they ask their level: ${levelAnswer}
 ${easingBack ? "They are coming back after a break. Start a little easier than usual, be encouraging, and never make them feel bad about the gap. If they're doing well, climb back up quickly.\n" : ""}
 ${
     mode === "tutor"
@@ -537,7 +566,7 @@ ${
 
 ${newWords}${toReview.length ? `\n\n${mode === "tutor" ? "Words to review, learned with you recently, newest first. Use these when they ask for a review:" : "Words they've been learning with you recently. Use them in conversation when they fit:"}\n${toReview.map(describeWord).join("\n")}` : ""}
 
-${mode === "conversation" ? sharedQuestions(scenes, understood, newByEar) : ""}${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you teach
+${savedToTeach.length ? `Words they asked you to save, for when they want to go over them. Teach these two at a time, starting from the top:\n${savedToTeach.slice(0, MAX_SAVED_LISTED).map(describeLesson).join("\n")}\n\n` : ""}${mode === "conversation" ? sharedQuestions(scenes, understood, newByEar) : ""}${memory ? memoryForTutor(memory) : ""}${earlierInSession(earlier)}# How you teach
 - Keep every turn short: one or two sentences, then hand it back. The learner should do most of the talking.
 - Keep them comfortably uncomfortable. Use words they know, and ${mode === "tutor" ? "teach new words the way the lesson rhythm above says" : "teach each new word in English before the Japanese sentence that uses it"}.
 - Stay at their level. Never use a hard word when an easier one works, and never leave them lost.

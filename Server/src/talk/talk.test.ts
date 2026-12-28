@@ -441,6 +441,31 @@ describe("tutor instructions", () => {
     for (const { questions } of SCENES) for (const { english } of questions) expect(plan).not.toContain(`"${english}"`);
   });
 
+  it("teaches the words they asked to save, and never claims to save anything else", () => {
+    const id = (spelling: string) => WORDS.find((word) => word.word === spelling)!.id;
+    const names = ["都市", "予定", "公園", "文章", "会話", "正しい", "短い", "練習"];
+    const savedWords = new Map(names.map((name) => [id(name), "2026-12-27"] as const));
+    const text = instructions({ mode: "tutor", savedWords });
+    const lead = text.split("with a couple of sentences after each two:\n")[1]!.split("\nTopic 1")[0]!;
+    expect(lead.match(/they asked you to save this/g)).toHaveLength(6);
+    const list = text.split("starting from the top:\n")[1]!.split("\n\n")[0]!;
+    for (const name of names) expect(list).toContain(name);
+    expect(new Set(offeredWords(text)).size).toBe(offeredWords(text).length);
+    expect(text).toMatch(/not anything else, such as a sentence or a recording, so never claim it did/);
+    expect(instructions({ mode: "tutor" })).not.toMatch(/starting from the top:/);
+  });
+
+  it("answers what level they are with one level, and holds a verdict until it's asked for", () => {
+    for (const mode of ["conversation", "tutor"] as const) {
+      const text = instructions({ mode, memory: { ...EMPTY_MEMORY, speakingAbility: 1.2 } });
+      expect(text).toMatch(/If they ask their level: their speaking and listening are at N5\./);
+      expect(text).toMatch(/name one level in your first sentence/);
+      expect(text).toMatch(/say nothing about their level or how good their Japanese is until then/);
+      expect(text).toMatch(/If they ask you not to correct them, don't correct anything/);
+    }
+    expect(instructions()).toMatch(/say it's a first guess/);
+  });
+
   it("marks the words to teach before each conversation question, unless they know them by ear", () => {
     const id = (spelling: string) => WORDS.find((word) => word.word === spelling)!.id;
     const taught = (...words: string[]) => new Map(words.map((word) => [id(word), "2026-12-20"] as const));

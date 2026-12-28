@@ -209,7 +209,7 @@ export function createApp({
   const voiceWords = async (memory: TutorMemory) => {
     const voice = await talkStore.voiceWords();
     const known = (memory.known ?? []).map((note) => note.text);
-    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught, phrases: voice.phrases, heard: voice.heard, asked: voice.asked, struggling: voice.struggling, understood: voice.understood, covered: voice.covered };
+    return { spoken: withKnownWords(voice.said, known, CONVERSATIONS_FOR_FULL_CREDIT, voice.known), taught: voice.taught, phrases: voice.phrases, heard: voice.heard, asked: voice.asked, saved: voice.saved, struggling: voice.struggling, understood: voice.understood, covered: voice.covered };
   };
 
   const refreshTopics = async (today: string, plan: AiPlan) => {
@@ -369,7 +369,7 @@ export function createApp({
       talkStore.getMemory(),
       talkStore.getTopics(date),
     ]);
-    const { spoken: spokenWords, taught: taughtWords, phrases: knownPhrases, heard: heardWords, asked: askedWords, struggling, understood, covered } = await voiceWords(memory);
+    const { spoken: spokenWords, taught: taughtWords, phrases: knownPhrases, heard: heardWords, asked: askedWords, saved: savedWords, struggling, understood, covered } = await voiceWords(memory);
     const level = describeAbility(progress.ability);
     const instructions = buildTutorInstructions({
       mode,
@@ -387,6 +387,7 @@ export function createApp({
       knownPhrases,
       heardWords,
       askedWords,
+      savedWords,
       struggling,
       understood,
       covered,
@@ -474,7 +475,7 @@ export function createApp({
 
   app.get("/talk/memory", async (c) => {
     const memory = await talkStore.getMemory();
-    const { spoken, taught, phrases } = await voiceWords(memory);
+    const { spoken, taught, phrases, saved } = await voiceWords(memory);
     const recent = [...taught].sort((a, b) => b[1].localeCompare(a[1])).slice(0, RECENT_WORDS_SHOWN);
     return c.json({
       ...memory,
@@ -483,6 +484,7 @@ export function createApp({
         count: new Set([...spoken.keys(), ...taught.keys()]).size + phrases.size,
         recent: recent.map(([id]) => WORD_SPELLING.get(id)).filter(Boolean),
       },
+      savedWords: [...saved.keys()].map((id) => WORD_SPELLING.get(id)).filter(Boolean),
       speakingLevel: memory.speakingAbility === null ? null : speakingLevelName(memory.speakingAbility),
     });
   });

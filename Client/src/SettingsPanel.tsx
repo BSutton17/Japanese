@@ -129,6 +129,9 @@ function MemorySection() {
               Most recent: {memory.wordsFromTalk.recent.join("、")}
             </p>
           )}
+          {memory.savedWords && memory.savedWords.length > 0 && (
+            <p className="fine-print">Saved to teach you later: {memory.savedWords.join("、")}</p>
+          )}
           {notes.length > 0 && (
             <ul className="memory-list">
               {notes.map((note) => <li key={note.text}>{note.text}</li>)}

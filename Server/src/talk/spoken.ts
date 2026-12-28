@@ -7,7 +7,7 @@ import { questionAsked, repeatsQuestion } from "./scenes.js";
 import type { TalkTurn } from "./store.js";
 
 /** Raise this when matching changes, so conversations already saved are read again. */
-export const SPOKEN_MATCH_VERSION = 9;
+export const SPOKEN_MATCH_VERSION = 10;
 
 // Verbs and adjectives rarely appear in their dictionary form when spoken, so each also matches by the
 // stems its common forms start with: 行き(ます), 行っ(て), 行か(ない), 食べ(ます), 高く, 高かっ(た).
@@ -239,6 +239,8 @@ export interface VoiceRecord {
   missed?: string[];
   /** Every practiced question she asked, however they replied. From version 9. */
   covered?: string[];
+  /** Words of hers they asked her to save for a later lesson. From version 10. */
+  saved?: string[];
 }
 
 const JAPANESE = /[\u3040-\u30ff\u3400-\u9fff]/;
@@ -277,8 +279,37 @@ export function idsHeard(turns: readonly TalkTurn[]): string[] {
   return wordsIn(turns.filter((turn) => turn.role === "tutor" && !LATIN.test(turn.text)).map((turn) => turn.text).join("\n"));
 }
 
+// "I want all of the words that you said today to be saved", "save that word", "remember these words".
+const SAVE_WORDS =
+  /\b(?:save|store|write down|make a note of|keep track of)\b.*\bwords?\b|\bwords?\b.*\b(?:be saved|saved for|written down)\b|(?<!(?:n't|not|never|you|i) )\bremember (?:(?:all|of|the|these|those|this|that|my|new) )+words?\b/i;
+
+/** The words they asked her to save: everything she had said, or for "save that word", what she had just said. */
+export function idsSaved(turns: readonly TalkTurn[]): string[] {
+  const saved = new Set<string>();
+  turns.forEach((turn, index) => {
+    if (turn.role !== "learner" || !SAVE_WORDS.test(turn.text)) return;
+    const hers = turns.slice(0, index).filter((line) => line.role === "tutor");
+    const meant = /\bwords\b/i.test(turn.text) ? hers : hers.slice(-1);
+    // Split at は, or はあります reads as はあ.
+    const text = meant.map((line) => line.text.replace(/(?<!こんにち|こんばん)は/g, "、")).join("\n");
+    wordsById ??= new Map(WORDS.map((word) => [word.id, word]));
+    for (const id of wordsIn(text)) {
+      // A word written in kanji has to appear that way, since 楽しそう isn't 思想 and 聞きやすい isn't 安い.
+      const kanji = [...wordsById.get(id)!.word].find((character) => KANJI.test(character));
+      if (!kanji || text.includes(kanji)) saved.add(id);
+    }
+  });
+  return [...saved];
+}
+
+/** Worth teaching as a word of its own, rather than grammar or part of a longer word. */
+const TEACHABLE = /^(?:n|v1\S*|v5\S*|vk|vs\S*|adj-i|adj-ix|adj-na|adj-no|adj-pn|adv|int|pn)$/;
+export function isTeachable(word: Word): boolean {
+  return TEACHABLE.test(word.pos) && (word.word.length > 1 || word.level === "N5");
+}
+
 export function voiceRecord(turns: readonly TalkTurn[]): VoiceRecord {
-  return { said: wordsSaid(turns), taught: idsTaught(turns), known: idsClaimedKnown(turns), phrases: phrasesIn(turns), heard: idsHeard(turns), asked: idsAsked(turns), ...followed(turns), ...questionsAnswered(turns), covered: questionsCovered(turns) };
+  return { said: wordsSaid(turns), taught: idsTaught(turns), known: idsClaimedKnown(turns), phrases: phrasesIn(turns), heard: idsHeard(turns), asked: idsAsked(turns), ...followed(turns), ...questionsAnswered(turns), covered: questionsCovered(turns), saved: idsSaved(turns) };
 }
 
 /** Everything the saved conversations show about their vocabulary, by word id. */
@@ -295,6 +326,8 @@ export interface VoiceWords {
   heard: Map<string, number>;
   /** Words they asked the meaning of and haven't been taught or claimed since, with the date they last asked. */
   asked: Map<string, string>;
+  /** Words they asked her to save and haven't learned since, with the date they asked. */
+  saved: Map<string, string>;
   /** Whether they've been lost often in their latest conversations. */
   struggling: boolean;
   /** Practiced questions they understood the last time she asked. */
@@ -308,11 +341,11 @@ const RECENT_CONVERSATIONS = 3;
 const MIN_LINES_TO_JUDGE = 6;
 const STRUGGLING_SHARE = 0.15;
 
-export const NO_VOICE_WORDS: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set(), heard: new Map(), asked: new Map(), struggling: false, understood: new Set(), covered: new Map() };
+export const NO_VOICE_WORDS: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set(), heard: new Map(), asked: new Map(), saved: new Map(), struggling: false, understood: new Set(), covered: new Map() };
 
 /** Records must be in the order the conversations happened, oldest first. */
 export function combineRecords(records: readonly { date: string; record: VoiceRecord }[]): VoiceWords {
-  const words: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set(), heard: new Map(), asked: new Map(), struggling: false, understood: new Set(), covered: new Map() };
+  const words: VoiceWords = { said: new Map(), taught: new Map(), known: new Set(), phrases: new Set(), heard: new Map(), asked: new Map(), saved: new Map(), struggling: false, understood: new Set(), covered: new Map() };
   for (const { date, record } of records) {
     for (const id of new Set(record.said)) words.said.set(id, (words.said.get(id) ?? 0) + 1);
     for (const id of record.taught) if ((words.taught.get(id) ?? "") < date) words.taught.set(id, date);
@@ -324,7 +357,15 @@ export function combineRecords(records: readonly { date: string; record: VoiceRe
     for (const question of record.understood ?? []) words.understood.add(question);
     // Being taught it in a later conversation, or saying they know it, settles a word they asked about.
     for (const id of [...record.taught, ...record.known]) words.asked.delete(id);
+    for (const id of [...record.taught, ...record.known]) words.saved.delete(id);
+    for (const id of record.saved ?? []) words.saved.set(id, date);
     for (const id of record.asked ?? []) if (!record.known.includes(id)) words.asked.set(id, date);
+  }
+  // Saying a word shows they know it, unless they've asked what it means.
+  wordsById ??= new Map(WORDS.map((word) => [word.id, word]));
+  for (const id of [...words.saved.keys()]) {
+    const word = wordsById.get(id);
+    if (!word || !isTeachable(word) || ((words.said.has(id) || words.known.has(id)) && !words.asked.has(id))) words.saved.delete(id);
   }
   const recent = records.map(({ record }) => record).filter(({ lines }) => lines).slice(-RECENT_CONVERSATIONS);
   const lines = recent.reduce((sum, record) => sum + record.lines!, 0);

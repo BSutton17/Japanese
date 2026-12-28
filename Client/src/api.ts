@@ -150,6 +150,8 @@ export interface TutorMemory {
   preferences?: MemoryNote[];
   /** Words learned by talking, which she treats as known, with the most recently taught first. */
   wordsFromTalk?: { count: number; recent: string[] };
+  /** Words they asked her to save that she hasn't taught them yet. */
+  savedWords?: string[];
 }
 
 export class ApiError extends Error {
