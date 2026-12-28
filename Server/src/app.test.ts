@@ -537,9 +537,9 @@ describe("talk routes", () => {
     });
     await post("/talk/token", { mode: "tutor" }, Cookie);
     const plans = talk.tokenRequests.map(({ instructions }) => instructions.split("\nThe lesson plan:\n")[1]!);
-    expect(plans[0]).toMatch(/^- 元気ですか\?/m);
-    expect(plans[1]).not.toMatch(/^- 元気ですか\?/m);
-    expect(plans[1]).toMatch(/^- 最近、忙しいですか\?/m);
+    expect(plans[0]).toMatch(/^\* 元気ですか\?/m);
+    expect(plans[1]).not.toMatch(/^\* 元気ですか\?/m);
+    expect(plans[1]).toMatch(/Questions to ask, in Japanese only:\n\* /);
   });
 
   it("reject an unknown mode", async () => {

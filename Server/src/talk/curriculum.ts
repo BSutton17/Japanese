@@ -118,6 +118,22 @@ const SETS: readonly (readonly [string, string, string?])[][] = [
   [["仕事を探す", "to look for a job", "しごとをさがす"], ["留学", "studying abroad, as in 留学する"], ["決める", "to decide"], ["つもり", "intend to, as in 行くつもりです"], ["目標", "goal"], ["頑張る", "to do your best", "がんばる"], ["自分", "oneself"], ["続ける", "to continue"], ["引っ越す", "to move (house)"], ["お金持ち", "rich"]],
   [["怒る", "to get angry"], ["心配", "worry, as in 心配です"], ["緊張", "being nervous, as in 緊張する"], ["寂しい", "lonely"], ["気分", "mood, how you feel"], ["風邪", "a cold, as in 風邪をひきました"], ["熱", "fever"], ["びっくりする", "to be surprised"], ["安心", "relief, as in 安心する"]],
   [["送る", "to send"], ["メッセージ", "message"], ["アプリ", "app", "アプリ"], ["電池", "battery"], ["壊れる", "to break"], ["番号", "number"], ["見つける", "to find"], ["ダウンロード", "download", "ダウンロード"]],
+  // Phrases and small words that make someone sound fluent, whatever they're talking about.
+  [["そうなんですか", "oh really?, I see, when you hear something new", "そうなんですか"], ["いいですね", "that's nice, sounds good", "いいですね"]],
+  [["確かに", "true, good point", "たしかに"], ["私もです", "me too", "わたしもです"], ["ちょっと", "a little, a bit"]],
+  [["えっと", "um, while you think", "えっと"], ["英語で何ですか", "what is it in English?", "えいごでなんですか"], ["何て言いますか", "how do you say it?", "なんていいますか"]],
+  [["もう", "already"], ["実は", "actually, to tell the truth"], ["たぶん", "probably, maybe"]],
+  [["やっぱり", "as I thought, after all"], ["特に", "especially"], ["けど", "but, though, as in 好きですけど", "けど"]],
+  [["なので", "so, that's why", "なので"], ["そして", "and then"], ["違います", "no, that's not right", "ちがいます"]],
+  [["同じ", "the same"], ["分かりました", "got it, understood", "わかりました"], ["知りません", "I don't know (it)", "しりません"]],
+  [["かもしれません", "might, as in 行くかもしれません (I might go)", "かもしれません"], ["つもりです", "plan to, as in 行くつもりです (I plan to go)", "つもりです"], ["てもいいですか", "may I, as in 食べてもいいですか (may I eat it?)", "てもいいですか"]],
+  [["なければなりません", "have to, as in 行かなければなりません (I have to go)", "なければなりません"], ["楽しかったです", "it was fun", "たのしかったです"], ["大変ですね", "that sounds tough", "たいへんですね"]],
+  [["残念ですね", "that's too bad", "ざんねんですね"], ["気をつけて", "take care, be careful", "きをつけて"], ["どうしたんですか", "what's wrong?, what happened?", "どうしたんですか"]],
+  [["すぐ", "right away, soon"], ["全然", "not at all, as in 全然分かりません"], ["まあ", "well, I guess"]],
+  [["大体", "mostly, roughly"], ["普通", "normal, usually"], ["最初", "the first, at first"]],
+  [["最後", "the last, at the end"], ["思い出す", "to remember, to recall"], ["ところで", "by the way"]],
+  [["ちなみに", "by the way, just so you know", "ちなみに"], ["意外と", "surprisingly", "いがいと"], ["後で", "later", "あとで"]],
+  [["冗談です", "I'm joking", "じょうだんです"], ["助かります", "that helps a lot, thank you", "たすかります"]],
 ];
 
 export interface LessonWord {
@@ -148,6 +164,17 @@ export const CURRICULUM: readonly LessonWord[] = SETS.flat().flatMap(([spelling,
 });
 
 export const CURRICULUM_SIZE = SETS.flat().length;
+
+/**
+ * What makes someone sound fluent in any conversation: reactions, connecting words, and ways to say what
+ * they think, plan, or want. Most useful first.
+ */
+const FLUENCY =
+  "そうですね そうなんですか ほんとう いいですね なるほど 確かに 私もです でも だから ちょっと えっと 英語で何ですか 何て言いますか もう まだ 実は たぶん やっぱり 特に 例えば それから けど なので そして 違います 同じ と思います どう思いますか 一番好き 分かりました もちろん いつも あまり 時々 知りません かもしれません つもりです 行ってみたい のほうが好き まだ分かりません てもいいですか なければなりません 楽しかったです 大変ですね 残念ですね 気をつけて どうしたんですか すぐ 全然 まあ 大体 普通 最初 最後 思い出す ところで ちなみに 意外と 後で 冗談です 助かります".split(" ");
+
+const BY_SPELLING = new Map(CURRICULUM.map((entry) => [entry.spelling, entry]));
+export const FLUENCY_PHRASES: readonly LessonWord[] = FLUENCY.flatMap((spelling) => BY_SPELLING.get(spelling) ?? []);
+export const FLUENCY_SIZE = FLUENCY.length;
 
 /** The set phrases that aren't in the word list, so whether they've been learned is tracked by spelling. */
 export const CURRICULUM_PHRASES = CURRICULUM.filter((entry) => !entry.word);

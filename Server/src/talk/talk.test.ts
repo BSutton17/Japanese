@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createEmptyCard, type Card } from "ts-fsrs";
 import { WORDS } from "../vocab/words.js";
 import { EMPTY_MEMORY } from "./memory.js";
-import { CURRICULUM, CURRICULUM_SIZE } from "./curriculum.js";
+import { CURRICULUM, CURRICULUM_SIZE, FLUENCY_PHRASES, FLUENCY_SIZE } from "./curriculum.js";
 import { buildTutorInstructions, TALK_PROMPTS } from "./prompt.js";
 import { SCENES } from "./scenes.js";
 
@@ -140,15 +140,16 @@ describe("tutor instructions", () => {
     const taught = before.split("\n")[0]!.split(/[ :]/)[0]!;
     const after = instructions({ earlier: { practiced: [taught], learnerLines: [] } }).split("when one fits naturally:\n")[1]!.split("\n\n")[0]!;
     expect(after.split("\n").some((line) => line.startsWith(`${taught}:`) || line.startsWith(`${taught} (`))).toBe(false);
-    expect(after.split("\n")).toHaveLength(before.split("\n").length - 1);
     // A curriculum word they only heard her gloss in a past session is still taught; one they said isn't.
     const glossed = instructions({ memory: { ...EMPTY_MEMORY, practiced: [{ text: taught, date: "2026-11-01" }] } });
     expect(glossed.split("when one fits naturally:\n")[1]!.split("\n")[0]).toMatch(new RegExp(`^${taught}[ :]`));
     // A word outside the curriculum that they practiced in a past session stays off the list.
-    const bank = WORDS.find((word) => word.word === "銀行")!;
-    const heardWords = new Map([[bank.id, 3]]);
-    expect(offeredWords(instructions({ mode: "tutor", heardWords, understood: finished }))).toContain("銀行");
-    expect(offeredWords(instructions({ mode: "tutor", heardWords, understood: finished, memory: { ...EMPTY_MEMORY, practiced: [{ text: "銀行", date: "2026-11-01" }] } }))).not.toContain("銀行");
+    const taughtWords = new Map(CURRICULUM.flatMap(({ word }) => (word ? [[word.id, "2026-12-01"] as const] : [])));
+    const heard = WORDS.find((word) => !taughtWords.has(word.id) && word.level === "N5" && word.pos === "n" && word.word.length > 1)!;
+    const heardWords = new Map([[heard.id, 3]]);
+    const lesson = { mode: "tutor", heardWords, taughtWords } as const;
+    expect(offeredWords(instructions(lesson))).toContain(heard.word);
+    expect(offeredWords(instructions({ ...lesson, memory: { ...EMPTY_MEMORY, practiced: [{ text: heard.word, date: "2026-11-01" }] } }))).not.toContain(heard.word);
   });
 
   it("waits through a pause in both modes, and treats the Japanese after it as their attempt", () => {
@@ -260,10 +261,10 @@ describe("tutor instructions", () => {
 
   it("teaches two words, practices them in three to five sentences, then teaches more, reviewing only when asked", () => {
     const text = instructions({ mode: "tutor" });
-    expect(text).toMatch(/Teach the topic's next two new words or phrases, one at a time/);
+    expect(text).toMatch(/Teach the next two on the list, one at a time/);
     expect(text).toMatch(/Don't ask for any sentences until both are taught/);
     expect(text).toMatch(/give three to five sentences in English only/);
-    expect(text).toMatch(/go straight back to step 1. When the topic's words are taught/);
+    expect(text).toMatch(/go straight back to step 1/);
     expect(text).toMatch(/Only do a review when they ask for one/);
     expect(text).toMatch(/never stop the lesson for a review round/);
     expect(text).not.toMatch(/about every other time, do a review round/);
@@ -279,23 +280,31 @@ describe("tutor instructions", () => {
       .filter((line) => line.startsWith("- ") && line.includes(": "))
       .map((line) => line.slice(2).split(/[ :]/)[0]!);
 
-  it("follows topics in order, each with its words and then its questions", () => {
+  it("mixes fluency phrases with the most useful words, two at a time, without topics", () => {
     const text = instructions({ mode: "tutor" });
-    expect(offeredWords(text).slice(0, 4)).toEqual(["おはよう", "こんばんは", "おやすみ", "お久しぶり"]);
-    expect(text).toMatch(/\nThe lesson plan:\nTopic 1: Greetings and catching up\nNew words:\n- おはよう: good morning\n/);
-    expect(text).toMatch(/\nQuestions, to ask in Japanese only:\n- 元気ですか\?\n[\s\S]*\nTopic 2: Games\nNew words:\n- ゲーム: game/);
-    expect(offeredWords(text)).not.toContain("夏");
+    const plan = text.split("\nThe lesson plan:\n")[1]!.split("\n\n")[0]!;
+    const offered = offeredWords(text);
+    expect(offered).toHaveLength(40);
+    expect(new Set(offered).size).toBe(40);
+    const phrases = FLUENCY_PHRASES.map(({ spelling }) => spelling);
+    expect(offered.filter((_, index) => index % 2 === 0)).toEqual(phrases.slice(0, 20));
+    const ranks = offered.filter((_, index) => index % 2 === 1).map((spelling) => CURRICULUM.find((entry) => entry.spelling === spelling)!.word!.rank);
+    expect(ranks).toEqual([...ranks].sort((a, b) => a - b));
+    // A stop after every pair, so she doesn't teach the whole list in a row.
+    for (const pair of plan.split("\nQuestions to ask")[0]!.split("(stop: sentences with these first)").slice(0, -1)) expect(pair.match(/^- /gm)).toHaveLength(2);
+    expect(text).not.toMatch(/Topic \d/);
+    expect(text).toMatch(/Never announce a topic/);
+    expect(TALK_PROMPTS.tutor.greeting).toMatch(/話題は決めないで/);
   });
 
-  it("stays on the early topics when they know the words, instead of skipping to a stray new one", () => {
-    const taughtWords = new Map(
-      CURRICULUM.flatMap(({ word }) => (word && word.word !== "夏" ? [[word.id, "2026-12-20"] as const] : [])),
-    );
-    const text = instructions({ mode: "tutor", taughtWords });
-    expect(offeredWords(text)).not.toContain("夏");
-    expect(offeredWords(text)).toEqual(expect.arrayContaining(["まあまあ", "あなたは", "例えば"]));
-    const knownPhrases = new Set(CURRICULUM.filter(({ word }) => !word).map(({ spelling }) => spelling));
-    expect(instructions({ mode: "tutor", taughtWords, knownPhrases })).not.toMatch(/they know them all\./);
+  it("finds every fluency phrase in the curriculum, once each", () => {
+    expect(FLUENCY_PHRASES).toHaveLength(FLUENCY_SIZE);
+    expect(new Set(FLUENCY_PHRASES).size).toBe(FLUENCY_SIZE);
+  });
+
+  it("never tells them they know all the words", () => {
+    const text = instructions({ mode: "tutor" });
+    expect(text).not.toMatch(/they know them all\./);
     expect(text).toMatch(/If they ask for new words, vocabulary, or phrases, however they say it, teach a new word in that very reply/);
     expect(text).toMatch(/never tell them they already know all the words/);
   });
@@ -308,14 +317,15 @@ describe("tutor instructions", () => {
     const knownPhrases = new Set(CURRICULUM.filter(({ word }) => !word).map(({ spelling }) => spelling));
     const text = instructions({ mode: "tutor", taughtWords: known, knownPhrases, understood: finished });
     const offered = offeredWords(text).map((spelling) => WORDS.find((word) => word.word === spelling)!);
-    expect(offered).toHaveLength(24);
+    expect(offered).toHaveLength(40);
     expect(offered.every((word) => !known.has(word.id))).toBe(true);
     expect(offered.every((word) => /^(?:n|v|adj|adv)/.test(word.pos))).toBe(true);
     expect(text).toMatch(/Teach only the new words in "The lesson plan", in order/);
   });
 
-  it("after every topic, teaches the curriculum with a set of words she has used in more than one conversation, within reach of their level", () => {
-    const station = WORDS.find((word) => word.word === "駅")!;
+  it("teaches words she has used in more than one conversation once the curriculum runs out, within reach of their level", () => {
+    const inCurriculum = new Set(CURRICULUM.flatMap(({ word }) => (word ? [word.id] : [])));
+    const station = WORDS.find((word) => !inCurriculum.has(word.id) && word.level === "N5" && word.pos === "n" && word.word.length > 1)!;
     const hard = WORDS.find((word) => word.level === "N1" && word.pos === "n")!;
     const particle = WORDS.find((word) => word.pos === "prt")!;
     const known = WORDS.find((word) => word.word === "映画")!;
@@ -327,17 +337,16 @@ describe("tutor instructions", () => {
       [particle.id, 5],
       [known.id, 5],
     ]);
-    const text = instructions({ mode: "tutor", understood: finished, heardWords, taughtWords: new Map([[known.id, "2026-12-01"]]) });
+    const text = instructions({ mode: "tutor", understood: finished, heardWords, taughtWords: new Map([...inCurriculum].map((id) => [id, "2026-12-01"])) });
     const offered = offeredWords(text);
-    expect(offered.slice(0, 3)).toEqual(["おはよう", "こんばんは", "おやすみ"]);
-    // After three pairs of curriculum words comes the word she used in three conversations; 時々 came up only once.
-    expect(offered.slice(6, 7)).toEqual(["駅"]);
+    // Each word follows a phrase, so the first word is second.
+    expect(offered[1]).toBe(station.word);
     expect(offered).not.toContain("時々");
     // Expressions like では, and single kanji past N5 like 小, aren't taught from conversation.
     const odd = instructions({ mode: "tutor", understood: finished, ability: 2, heardWords: new Map(["では", "小"].map((spelling) => [WORDS.find((word) => word.word === spelling)!.id, 5])) });
     expect(offeredWords(odd)).not.toContain("では");
     expect(offeredWords(odd)).not.toContain("小");
-    expect(text).toMatch(/- 駅 \(えき\): [^\n]*\(came up in conversation\)/);
+    expect(text).toContain("(came up in conversation)");
     expect(offeredWords(text)).not.toContain(hard.word);
     expect(text).toMatch(/You've heard this one in our conversations/);
     expect(text).toMatch(/Make sentences about their own life/);
@@ -349,13 +358,12 @@ describe("tutor instructions", () => {
     expect(text).toMatch(/Take new words from "Good new words to teach next", and never pick a harder one yourself/);
   });
 
-  it("teaches two words at a time, in curriculum order, skipping ones already learned", () => {
-    const greetings = CURRICULUM.slice(0, 3).map(({ spelling }) => spelling);
-    const text = instructions({ mode: "tutor", understood: finished, knownPhrases: new Set(["お久しぶり"]), earlier: { practiced: [greetings[0]!, "元気"], learnerLines: [] } });
-    const sets = text.split(/\nThe lesson plan[^\n]*:\n/)[1]!.split("\n\n")[0]!.split(/Set \d+:\n/).filter(Boolean);
-    for (const set of sets) expect(set.trim().split("\n")).toHaveLength(2);
-    expect(sets[0]).toMatch(/こんばんは[\s\S]*おやすみ/);
-    expect(sets[1]).toMatch(/大丈夫[\s\S]*はじめまして/);
+  it("skips phrases and words already learned", () => {
+    const [first, second, third] = FLUENCY_PHRASES.map(({ spelling }) => spelling);
+    const [word] = offeredWords(instructions({ mode: "tutor" })).slice(1);
+    const text = instructions({ mode: "tutor", knownPhrases: new Set([first!]), earlier: { practiced: [second!, word!], learnerLines: [] } });
+    expect(offeredWords(text)[0]).toBe(third);
+    for (const learned of [first, second, word]) expect(offeredWords(text)).not.toContain(learned);
   });
 
   it("says each new word as its own Japanese sentence, after explaining what it means", () => {
@@ -392,7 +400,7 @@ describe("tutor instructions", () => {
       spokenWords: new Map([[tea.id, 2]]),
       askedWords: new Map([[tea.id, "2026-12-22"]]),
     });
-    expect(text).toMatch(/Topic 1: Words and phrases from your conversations\n[^\n]*\nNew words:\n- お茶 \(おちゃ\): tea \(they asked what this means\)\n[^\n]*\nTopic 2/);
+    expect(text).toMatch(/Words and phrases from your conversations[^\n]*:\n- お茶 \(おちゃ\): tea \(they asked what this means\)\n[^\n]*\nWords and phrases to sound fluent/);
     expect(text).toMatch(/Use them to build sentences:\nNone yet\./);
     expect(offeredWords(text).filter((word) => word === "お茶")).toHaveLength(1);
   });
@@ -406,28 +414,15 @@ describe("tutor instructions", () => {
 
   it("carries on at the same level when they want another lesson", () => {
     const text = instructions({ mode: "tutor" });
-    expect(text).toMatch(/When they ask for another lesson[^\n]*carry on with the next topic in the plan, at the same level/);
-    expect(text).toMatch(/\nAfter these topics come: [^\n]*Movies/);
-  });
-
-  it("always has new words for a topic, even when they know all the ones its questions need", () => {
-    const needed = SCENES.flatMap(({ words }) => words);
-    const taughtWords = new Map(CURRICULUM.flatMap(({ word, spelling }) => (word && needed.includes(spelling) ? [[word.id, "2026-12-20"] as const] : [])));
-    const text = instructions({ mode: "tutor", taughtWords, knownPhrases: new Set(needed) });
-    const plan = text.split("\nThe lesson plan:\n")[1]!.split("\n\n")[0]!;
-    expect(plan.match(/^Topic \d/gm)).toHaveLength(6);
-    expect(plan.match(/^New words:/gm)).toHaveLength(6);
-    expect(plan.split("ask for more:\n")[1]!.split("\n").filter((line) => line.startsWith("- "))).toHaveLength(20);
-    const offered = offeredWords(text);
-    expect(new Set(offered).size).toBe(offered.length);
-    expect(offered.some((word) => needed.includes(word))).toBe(false);
+    expect(text).toMatch(/When they ask for another lesson[^\n]*carry on with the next two on the list, at the same level/);
   });
 
   it("carries on after a reconnect, without asking the same questions or dropping a request for words", () => {
     const greetings = SCENES[0]!.questions.map(({ japanese }) => japanese.replace("?", ""));
     const earlier = { practiced: ["忙しい"], learnerLines: [], questions: greetings, wantsWords: true };
     const text = instructions({ mode: "tutor", earlier });
-    expect(text).toMatch(/Topic 1: Games/);
+    const plan = text.split("\nThe lesson plan:\n")[1]!.split("\n\n")[0]!;
+    for (const question of greetings) expect(plan).not.toContain(`* ${question}?`);
     expect(text).toMatch(/Don't greet them, start over, or announce the topic again/);
     expect(text).toMatch(/They asked you to teach them new words, and that still stands/);
     expect(instructions({ mode: "tutor", earlier: { ...earlier, wantsWords: false } })).not.toMatch(/that still stands/);
@@ -446,7 +441,7 @@ describe("tutor instructions", () => {
     const names = ["都市", "予定", "公園", "文章", "会話", "正しい", "短い", "練習"];
     const savedWords = new Map(names.map((name) => [id(name), "2026-12-27"] as const));
     const text = instructions({ mode: "tutor", savedWords });
-    const lead = text.split("\nTopic 1: Words and phrases from your conversations\n")[1]!.split("\nTopic 2")[0]!;
+    const lead = text.split("\nWords and phrases from your conversations.")[1]!.split("\nWords and phrases to sound fluent")[0]!;
     expect(lead.match(/they asked you to save this/g)).toHaveLength(6);
     const list = text.split("starting from the top:\n")[1]!.split("\n\n")[0]!;
     for (const name of names) expect(list).toContain(name);
@@ -460,16 +455,16 @@ describe("tutor instructions", () => {
     const recentTalk = { words: ["旅行", "予定", "食べ物", "来年", "視野"].map(id), sentences: ["いいですね！", "最近、なにか予定はありますか?", "どんな食べ物が食べたいですか?"] };
     const spokenWords = new Map([[id("旅行"), 1]]);
     const topic = (overrides: Parameters<typeof instructions>[0]) =>
-      instructions({ mode: "tutor", ability: 1, recentTalk, spokenWords, ...overrides }).split("\nThe lesson plan:\n")[1]!.split("\nTopic 2")[0]!;
+      instructions({ mode: "tutor", ability: 1, recentTalk, spokenWords, ...overrides }).split("\nThe lesson plan:\n")[1]!.split("\nWords and phrases to sound fluent")[0]!;
     const first = topic({});
     // They already say 旅行, and 視野 is far past their level.
-    expect(first).toMatch(/^Topic 1: Words and phrases from your conversations\n[^\n]*\nNew words:\n- 予定[^\n]*\n- 食べ物[^\n]*\n\(stop[^\n]*\n- 来年/);
+    expect(first).toMatch(/^Words and phrases from your conversations[^\n]*:\n- 予定[^\n]*\n- 食べ物[^\n]*\n\(stop[^\n]*\n- 来年/);
     expect(first).not.toMatch(/- 旅行|視野/);
     // Sentences with the new words come before a plain reaction.
     expect(first).toMatch(/\n\* 最近、なにか予定はありますか\?\n\* どんな食べ物が食べたいですか\?\n\* いいですね！/);
     // After a reconnect, what's been practiced is done.
     expect(topic({ earlier: { practiced: ["予定", "食べ物"], learnerLines: [] } })).not.toMatch(/- 予定|- 食べ物/);
-    expect(instructions({ mode: "tutor" })).toMatch(/The lesson plan:\nTopic 1: Greetings/);
+    expect(instructions({ mode: "tutor" })).toMatch(/The lesson plan:\nWords and phrases to sound fluent/);
   });
 
   it("answers what level they are with one level, and holds a verdict until it's asked for", () => {
@@ -515,9 +510,9 @@ describe("tutor instructions", () => {
     expect(instructions({ earlier: { practiced: [], learnerLines: [], questions: ["誰とゲームをしますか"] } })).toMatch(/Don't ask any of them again[^\n]*\n誰とゲームをしますか/);
   });
 
-  it("matches words from past sessions' notes exactly, so a phrase containing a greeting doesn't hide it", () => {
-    const text = instructions({ mode: "tutor", memory: { ...EMPTY_MEMORY, practiced: [{ text: "おはようございます", date: "2026-11-01" }] } });
-    expect(offeredWords(text)[0]).toBe("おはよう");
+  it("matches words from past sessions' notes exactly, so a longer phrase doesn't hide a word inside it", () => {
+    const text = instructions({ mode: "tutor", memory: { ...EMPTY_MEMORY, practiced: [{ text: "すごいですね", date: "2026-11-01" }] } });
+    expect(offeredWords(text)).toContain("すごい");
   });
 
   it("can find every curriculum word in the word list, once each", () => {

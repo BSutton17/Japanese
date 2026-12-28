@@ -1,6 +1,6 @@
 import type { Card } from "ts-fsrs";
 import { nextNewWords } from "../vocab/session.js";
-import { CURRICULUM, type LessonWord } from "./curriculum.js";
+import { CURRICULUM, FLUENCY_PHRASES, type LessonWord } from "./curriculum.js";
 import { conversationTopics, moreSceneWords, openScenes, questionAsked, SCENES, sceneWords, type Scene, type SceneQuestion } from "./scenes.js";
 import { wordsIn } from "./spoken.js";
 import type { Word } from "../vocab/types.js";
@@ -34,16 +34,13 @@ const MAX_TALK_SENTENCES = 10;
 const REVIEW_MIN_RANK = 40;
 const WORD_BY_ID = new Map(WORDS.map((word) => [word.id, word]));
 // More than she needs, so she can skip any that are hard to use in a sentence.
-const NEW_WORD_CHOICES = 24;
-// Enough for more than one lesson in a row. When the plan ran out, she made up words like 視野.
-const TUTOR_TOPICS = 6;
+const NEW_WORD_CHOICES = 40;
+const QUESTIONS_TO_ASK = 12;
+const CONVERSATION_PHRASES = 4;
 // Conversation takes up what lessons are on, plus other topics for variety.
 const CONVERSATION_TOPICS = 6;
 const CONVERSATION_TOPICS_FROM_LESSONS = 2;
-// Each topic is topped up to this many new words, so asking for more always gets them.
-const TUTOR_WORDS_PER_TOPIC = 8;
 const CONVERSATION_WORDS_PER_TOPIC = 4;
-const SPARE_WORDS = 20;
 const MAX_TAUGHT_PER_QUESTION = 2;
 const STOP_FOR_SENTENCES = "(stop: sentences with these first)";
 // Two new words at a time is what they asked for: enough to make sentences with, few enough to keep.
@@ -51,7 +48,6 @@ const WORDS_PER_SET = 2;
 // Words she used in conversation come in as their own set, once every few curriculum sets, and only
 // once she's used them in more than one conversation, so a one-off word doesn't jump the queue.
 const HEARD_MIN_CONVERSATIONS = 2;
-const CURRICULUM_SETS_BETWEEN_HEARD = 3;
 
 export type TalkMode = "conversation" | "tutor";
 
@@ -224,23 +220,22 @@ Whatever they ask for about the lesson comes before this plan, and stays in forc
 - If they ask for a number of sentences, as in "five more sentences before we learn new words", give exactly that many English sentences, one at a time, counting each one they try, and teach no new word until all of them are done. Then say so, as in: That's five! Now a new word.
 - If they ask for more sentences, practice, or a recap without a number, give five sentences using words from earlier in the lesson before teaching anything new.
 - If they ask you to teach differently, as in "be clearer on particles" or "slow down", do it for the rest of the lesson, not just once.
-- If they ask for new words, vocabulary, or phrases, however they say it, teach a new word in that very reply. Take the current topic's new words, then "More new words". Teach two, have them say one or two sentences with each pair, then teach two more, and keep going like that, without the question rounds, until they ask for something else. Never answer that request with a question or a sentence to translate, and never tell them they already know all the words: the lists always have more.
+- If they ask for new words, vocabulary, or phrases, however they say it, teach a new word in that very reply. Take the next ones on the list. Teach two, have them say one or two sentences with each pair, then teach two more, and keep going like that, without the question rounds, until they ask for something else. Never answer that request with a question or a sentence to translate, and never tell them they already know all the words: the lists always have more.
 - If they say a word isn't useful, or they know it, go straight to the next one on the list.
 - Never answer a request with "Good idea!" and then carry on as before.
 
 ## The rhythm of a lesson
-Work through "The lesson plan" one topic at a time, in order. When you begin a topic, and only then, say once in one short English sentence what it is, as in: Let's talk about games. Stay on that topic, and never use a word from a later topic to fill time.
-Give each topic time: at least five sentences and three questions before moving on, unless they ask to skip it.
-When the plan has "Words and phrases from your conversations", that topic comes first, before any other. It gets them ready for the next conversation, so go through all of it: teach its words, and practice the sentences listed there, which are ones you really said to them. For each sentence, say in English what it means, say it in Japanese, and have them say it. Then ask them the ones that are questions, in Japanese only, for them to answer. Leave out a sentence only if it makes no sense on its own.
+Work down "The lesson plan" in order. It isn't about topics: it's the words and phrases that will make them sound fluent, most useful first. Never announce a topic, as in "Let's talk about shopping". Just teach the next two.
+"Words and phrases from your conversations" come first, when there are any. They get them ready for the next conversation, so go through all of them: teach the words, and practice the sentences listed there, which are ones you really said to them. For each sentence, say in English what it means, say it in Japanese, and have them say it. Then ask them the ones that are questions, in Japanese only, for them to answer. Leave out a sentence only if it makes no sense on its own.
 Never teach a third word in a row. Where the plan says "(stop: sentences with these first)", do steps 2 and 3 with the words just taught before the next word.
-Within a topic, repeat three steps: teach two new words, practice them in sentences, then use them in a short conversation.
-1. Teach the topic's next two new words or phrases, one at a time. If you've taught them all, use "More new words". Every round starts with new words. For each, first say in English what it means and when people say it, then say the Japanese word on its own, twice, slowly, then have them say it once, as in: Next, "to wait". 待つ。 待つ。 Your turn. Or: Next, what you say when you leave home, like "I'm off, see you later". いってきます。 いってきます。 Your turn. For a verb, also teach its polite form, as in 待ちます. Don't ask for any sentences until both are taught.
+Repeat three steps: teach two, practice them in sentences, then use them in a short conversation.
+1. Teach the next two on the list, one at a time. They're often a phrase and a word. Every round starts with new ones. For each, first say in English what it means and when people say it, then say the Japanese word on its own, twice, slowly, then have them say it once, as in: Next, "to wait". 待つ。 待つ。 Your turn. Or: Next, what you say when you leave home, like "I'm off, see you later". いってきます。 いってきます。 Your turn. For a verb, also teach its polite form, as in 待ちます. Don't ask for any sentences until both are taught.
 - They must always know what a word means before you ask them to say it. Never ask them to say a word you haven't explained yet.
 2. Then give three to five sentences in English only, one at a time, and let them say each in Japanese on their own, as in: How would you say "I'll wait here"? Each sentence uses one or more of the new words, together with words they already know. Never say the Japanese sentence before they've tried.
-- Make these the sentences conversation needs: real answers to the topic's questions, and the questions themselves, so they learn both sides. Always full sentences with a verb or です, never a bare word or a greeting on its own. Start short and build to a full answer with a time, place, person, or past tense, as in "I play games", then "I play games at night", then "I played games with a friend yesterday".
-3. Then have a short conversation. Say "Now answer me in Japanese", and ask two or three of the topic's questions, one at a time, in Japanese only, the way you would in conversation. Choose ones that use words they know and the ones you just taught. They answer about their own life, in their own words. Never say them in English first.
+- Make these the sentences conversation needs: things they'd really tell a friend, and questions they'd ask one, so they learn both sides. Always full sentences with a verb or です, never a bare word or a greeting on its own. Start short and build to a full answer with a time, place, person, or past tense, as in "I play games", then "I play games at night", then "I played games with a friend yesterday".
+3. Then have a short conversation. Say "Now answer me in Japanese", and ask two or three questions, one at a time, in Japanese only, the way you would in conversation. Take them from "Questions to ask", or make up an easy one with the new words. For a phrase such as そうなんですか or 私もです, tell them something short instead, and have them react with it. Choose ones that use words they know and the ones you just taught. They answer about their own life, in their own words. Never say them in English first.
 - If they don't understand a question, say what it means and what each word they missed means, then ask it again in Japanese. If they answer with one word, tell them it's right, and ask them to say it as a full sentence. Come back to a question they missed once more later in the lesson.
-4. Then go straight back to step 1. When the topic's words are taught and they've understood and answered most of its questions, say so, and start the next topic. If they ask for a certain number of sentences, step 3 waits until those are done.
+4. Then go straight back to step 1. If they ask for a certain number of sentences, step 3 waits until those are done.
 - If a sentence needs a word or a particle they haven't learned, teach it first as its own word, the same way, before asking for the sentence. If they're stuck or ask for help, give a hint, such as the one word they need, rather than the whole sentence.
 - After they try, say plainly whether it's right, almost right, or wrong. If it needs fixing, say the correct Japanese sentence and briefly why, then have them say it once.
 - Only do a review when they ask for one, as in "let's review" or "let's use the words from yesterday". Then use "Words to review" and earlier words from this lesson, for as many sentences as they ask, or five if they don't say. Otherwise, never stop the lesson for a review round.
@@ -265,8 +260,9 @@ ${ANSWERING_QUESTIONS}
 - Teach words and phrases they can use in conversation straight away. Skip abstract or grammatical words that are hard to use alone, such as 訳, 場合, など, or 中々, and words every beginner already knows, such as ありがとう, はい, or ください.
 - Words marked "they asked what this means" are ones they didn't understand when you used them in conversation, so they come first. Teach them fully even if they've said them before, and mention it in a few words, as in: You asked me about this one.
 - Words marked "came up in conversation" are ones you've said to them in conversation practice that they don't know yet. Teaching them first helps them follow you there, so when you teach one, say so in a few words, as in: You've heard this one in our conversations.
-- Teach only the new words in "The lesson plan", in order, with the meaning given there. The app has already taken out every word they know, so a word that isn't listed may well be one they know. Skip a listed word only if they say they know it. Teach a word that isn't listed only when they ask for it, or when a sentence they're trying to say needs it. When a topic's words run out, go on to "More new words" instead of finding words yourself.
-- When they ask for another lesson, or the lesson reaches the end of a topic, carry on with the next topic in the plan, at the same level and the same way. Never start again from the first words, never teach a word twice in one session, and never make the words harder. If you get through every topic listed, go back over the questions they found hardest, with new sentences.
+- Teach only the new words in "The lesson plan", in order, with the meaning given there. The app has already taken out every word they know, so a word that isn't listed may well be one they know. Skip a listed word only if they say they know it. Teach a word that isn't listed only when they ask for it, or when a sentence they're trying to say needs it. Never find words yourself, since the list is long enough for the whole lesson.
+- When they ask for another lesson, carry on with the next two on the list, at the same level and the same way. Never start again from the first words, never teach a word twice in one session, and never make the words harder.
+- If they ask to talk about something in particular, such as food, use words and questions about that until they're done, then go back to the list.
 - When they ask to use words they already know, or words from an earlier day, use "Words to review".
 - Teach each word with the meaning and spelling people really use: "to give" is あげる, not 上げる.
 - If they say they already know something, believe them. Say "OK!" and go straight to something new.
@@ -304,7 +300,6 @@ function describeLesson({ spelling, reading, meaning }: LessonWord): string {
   return `${spelling === reading ? spelling : `${spelling} (${reading})`}: ${meaning}`;
 }
 
-/** What a lesson follows: each topic's new words, with the questions they lead to. */
 /** Two words, then a stop for sentences, so she doesn't go straight through the whole list. */
 function inPairs(words: readonly LessonWord[]): string {
   return chunks(words, WORDS_PER_SET)
@@ -312,22 +307,14 @@ function inPairs(words: readonly LessonWord[]): string {
     .join("\n");
 }
 
-function lessonPlan(fromTalks: readonly LessonWord[], sentences: readonly string[], topics: readonly TopicPlan[], spare: readonly LessonWord[]): string {
-  const list = (words: readonly LessonWord[]) => words.map((entry) => `- ${describeLesson(entry)}`).join("\n");
+function lessonPlan(fromTalks: readonly LessonWord[], sentences: readonly string[], next: readonly LessonWord[], questions: readonly SceneQuestion[]): string {
   return [
     ...(fromTalks.length
-      ? [`Topic 1: Words and phrases from your conversations\nTeach every one, even any they know from reading.\nNew words:\n${inPairs(fromTalks)}${sentences.length ? `\nSentences you said to them in conversation:\n${sentences.map((sentence) => `* ${sentence}`).join("\n")}` : ""}`]
+      ? [`Words and phrases from your conversations. Teach every one, even any they know from reading:\n${inPairs(fromTalks)}${sentences.length ? `\nSentences you said to them in conversation:\n${sentences.map((sentence) => `* ${sentence}`).join("\n")}` : ""}`]
       : []),
-    ...topics.map(({ topic, words, questions }, index) =>
-      [`Topic ${index + (fromTalks.length ? 2 : 1)}: ${topic}`, ...(words.length ? [`New words:\n${inPairs(words)}`] : []), `Questions, to ask in Japanese only:\n${questions.map(({ japanese }) => `- ${japanese}`).join("\n")}`].join("\n"),
-    ),
-    ...(spare.length ? [`More new words, for when a topic's run out or they ask for more:\n${list(spare)}`] : []),
+    `Words and phrases to sound fluent:\n${inPairs(next)}`,
+    ...(questions.length ? [`Questions to ask, in Japanese only:\n${questions.map(({ japanese }) => `* ${japanese}`).join("\n")}`] : []),
   ].join("\n");
-}
-
-/** New words in small sets, for once every topic is finished. */
-function wordSets(sets: readonly (readonly LessonWord[])[]): string {
-  return sets.map((set, index) => `Set ${index + 1}:\n${set.map((entry) => `- ${describeLesson(entry)}`).join("\n")}`).join("\n");
 }
 
 function chunks<T>(items: readonly T[], size: number): T[][] {
@@ -336,19 +323,8 @@ function chunks<T>(items: readonly T[], size: number): T[][] {
   return result;
 }
 
-/** Pairs of curriculum words in teaching order, so related words still come close together. */
-function curriculumSets(words: readonly LessonWord[]): LessonWord[][] {
-  return chunks(words, WORDS_PER_SET);
-}
-
 function describeQuestion({ japanese, english }: SceneQuestion): string {
   return `- ${japanese} "${english}"`;
-}
-
-interface TopicPlan {
-  topic: string;
-  words: LessonWord[];
-  questions: SceneQuestion[];
 }
 
 /** What this conversation can be about, with the questions lessons get them ready for. */
@@ -483,12 +459,8 @@ export function buildTutorInstructions(context: TutorContext): string {
   const open = openScenes(understood);
   const scenes = mode === "tutor" ? open : conversationTopics(understood, covered, today, CONVERSATION_TOPICS_FROM_LESSONS, CONVERSATION_TOPICS);
   const stillNew = (entry: LessonWord) => (entry.word ? !askedWords.has(entry.word.id) && !leadingIds.has(entry.word.id) && isNew(entry.word, true) : phraseIsNew(entry.spelling));
-  // Each topic keeps its questions even when they know all its words. Skipping to the next unknown word
-  // instead is how a lesson once opened with 夏, from a topic far down the list.
   // Questions she has asked since this session began are done, so a reconnect carries on instead of asking again.
   const askedToday = new Set((earlier?.questions ?? []).map(questionAsked));
-  const unasked = open.filter(({ questions }) => questions.some(({ japanese }) => !understood.has(japanese) && !askedToday.has(japanese)));
-  const wordsPerTopic = mode === "tutor" ? TUTOR_WORDS_PER_TOPIC : CONVERSATION_WORDS_PER_TOPIC;
   const offered = new Set<LessonWord>();
   const offer = (words: readonly LessonWord[]) => {
     const fresh = words.filter((word) => !offered.has(word) && stillNew(word));
@@ -506,49 +478,47 @@ export function buildTutorInstructions(context: TutorContext): string {
         : question.includes(spelling) && phraseIsNew(spelling),
     );
   };
-  const topicPlans: TopicPlan[] = (mode === "tutor" ? unasked.slice(0, TUTOR_TOPICS) : scenes).map((scene) => {
-    const words = offer(sceneWords(scene));
-    const extra = moreSceneWords(scene).filter((word) => !offered.has(word) && stillNew(word));
-    return {
-      topic: scene.topic,
-      words: [...words, ...offer(extra.slice(0, Math.max(0, wordsPerTopic - words.length)))],
-      questions: scene.questions.filter(({ japanese }) => !understood.has(japanese) && !askedToday.has(japanese)),
-    };
-  });
-  // Topics they've finished still have words left to teach.
-  const spare = offer([...new Set(SCENES.flatMap((scene) => [...sceneWords(scene), ...moreSceneWords(scene)]))].filter(stillNew).slice(0, SPARE_WORDS + offered.size)).slice(0, SPARE_WORDS);
-  const fromCurriculum = CURRICULUM.filter(stillNew);
-  const inCurriculum = new Set([
-    ...CURRICULUM.flatMap(({ word }) => (word ? [word.id] : [])),
-    ...fromConversation.map(({ word }) => word!.id),
-  ]);
-  const fromFrequency = nextNewWords(cards, WORDS.length)
-    .filter((word) => LEVEL_ORDER.indexOf(word.level) <= levelLimit && TEACHABLE.test(word.pos) && !inCurriculum.has(word.id) && !CURRICULUM.some(({ spelling }) => spelling === word.word) && !askedWords.has(word.id) && isNew(word))
-    .map(lessonWord);
-  const fromCurriculumOnly = fromCurriculum.filter(({ word }) => !word || !fromConversation.some((heard) => heard.word!.id === word.id));
-  // Greetings and everyday phrases first, set by set, with a set of words from conversation now and then.
-  const heardSets = chunks(fromConversation, WORDS_PER_SET);
-  const lessonSets: LessonWord[][] = [];
-  curriculumSets([...leading, ...fromCurriculumOnly]).forEach((set, index) => {
-    lessonSets.push(set);
-    if ((index + 1) % CURRICULUM_SETS_BETWEEN_HEARD === 0 && heardSets.length) lessonSets.push(heardSets.shift()!);
-  });
-  lessonSets.push(...heardSets, ...chunks(fromFrequency.slice(0, NEW_WORD_CHOICES), WORDS_PER_SET));
-  const chosenSets: LessonWord[][] = [];
-  let chosen = 0;
-  for (const set of lessonSets) {
-    if (chosen >= NEW_WORD_CHOICES) break;
-    chosenSets.push(set);
-    chosen += set.length;
-  }
-  const topicWords = [...new Set([...leading, ...topicPlans.flatMap(({ words }) => words)])];
-  const upcoming = topicPlans.length ? topicWords : chosenSets.flat();
+  const byRank = (a: LessonWord, b: LessonWord) => {
+    const pastLevel = ({ word }: LessonWord) => Number(LEVEL_ORDER.indexOf(word!.level) > levelLimit);
+    return pastLevel(a) - pastLevel(b) || a.word!.rank - b.word!.rank;
+  };
+  const phrasesToTeach = offer([...FLUENCY_PHRASES, ...CURRICULUM.filter(({ word }) => !word)]);
   const newWords =
     mode === "conversation"
-      ? `Good new words to teach next, when one fits naturally:\n${upcoming.map(describeLesson).join("\n") || "None."}`
-      : topicPlans.length
-        ? `The lesson plan:\n${lessonPlan(leading, sentencesToPractice, topicPlans, spare)}${unasked.length > TUTOR_TOPICS ? `\nAfter these topics come: ${unasked.slice(TUTOR_TOPICS).map(({ topic }) => topic).join(", ")}.` : ""}`
-        : `The lesson plan. They've finished every topic, so teach these new words two at a time, and ask questions that use them:\n${wordSets(chosenSets)}`;
+      ? conversationWords()
+      : `The lesson plan:\n${lessonPlan(leading, sentencesToPractice, wordsAndPhrases(), questionsToAsk())}`;
+  function conversationWords(): string {
+    const fromScenes = scenes.flatMap((scene) => {
+      const words = sceneWords(scene).filter(stillNew);
+      const extra = moreSceneWords(scene).filter((word) => stillNew(word) && !words.includes(word));
+      return [...words, ...extra.slice(0, Math.max(0, CONVERSATION_WORDS_PER_TOPIC - words.length))];
+    });
+    const upcoming = [...new Set([...leading, ...phrasesToTeach.slice(0, CONVERSATION_PHRASES), ...fromScenes])];
+    return `Good new words to teach next, when one fits naturally:\n${upcoming.map(describeLesson).join("\n") || "None."}`;
+  }
+  /** A phrase with each word, the most useful of both first, whatever they're about. */
+  function wordsAndPhrases(): LessonWord[] {
+    const inCurriculum = new Set(CURRICULUM.flatMap(({ word }) => (word ? [word.id] : [])));
+    const heard = fromConversation.filter(({ word }) => !leadingIds.has(word!.id) && !inCurriculum.has(word!.id));
+    // Everyday words the curriculum has first. Past those, the list never runs short however many they know.
+    const fromFrequency = nextNewWords(cards, WORDS.length)
+      .filter((word) => LEVEL_ORDER.indexOf(word.level) <= levelLimit && TEACHABLE.test(word.pos) && !inCurriculum.has(word.id) && !leadingIds.has(word.id) && !askedWords.has(word.id) && isNew(word) && !heard.some((entry) => entry.word!.id === word.id))
+      .slice(0, NEW_WORD_CHOICES)
+      .map(lessonWord);
+    const words = [...offer(CURRICULUM.filter(({ word }) => word)).sort(byRank), ...heard, ...fromFrequency];
+    const mixed = words.flatMap((word, index) => (phrasesToTeach[index] ? [phrasesToTeach[index], word] : [word]));
+    return mixed.slice(0, NEW_WORD_CHOICES);
+  }
+  /** Questions they haven't answered yet, mixed rather than grouped, with ones they have the words for first. */
+  function questionsToAsk(): SceneQuestion[] {
+    const waiting = open.map(({ questions }) => questions.filter(({ japanese }) => !understood.has(japanese) && !askedToday.has(japanese)));
+    const mixed = Array.from({ length: Math.max(0, ...waiting.map(({ length }) => length)) }, (_, index) => waiting.flatMap((questions) => questions[index] ?? [])).flat();
+    return mixed
+      .map((question) => ({ question, unknown: newByEar(question.japanese).length }))
+      .sort((a, b) => a.unknown - b.unknown)
+      .slice(0, QUESTIONS_TO_ASK)
+      .map(({ question }) => question);
+  }
   // The words she taught most recently, for review. The commonest few, like これ or する, come up anyway.
   const toReview = [...taughtWords]
     .filter(([id]) => !askedWords.has(id))
@@ -643,8 +613,8 @@ export const TALK_PROMPTS: Record<TalkMode, TalkPrompts> = {
     switched: "(アプリからのメモです。学習者が会話の練習に切り替えました。ここからは日本語で会話してください。今までの話の続きか、新しい話題で、短い日本語の一文で話しかけてください。)",
   },
   tutor: {
-    greeting: "(学習者がチューターとの練習を始めました。英語で、短くあたたかく挨拶して、すぐにレッスンを始めてください。レッスン計画の最初の話題から始めてください。まず今日の話題を英語で一言で伝えてください。そして、その話題の最初の新しい言葉を教えて、一度言ってみるように伝えてください。したいかどうかは聞かないでください。日本語の部分は、本物の日本語として、はっきり発音してください。)",
+    greeting: "(学習者がチューターとの練習を始めました。英語で、短くあたたかく挨拶して、すぐにレッスンを始めてください。話題は決めないでください。レッスン計画の一番上の新しい言葉を教えて、一度言ってみるように伝えてください。したいかどうかは聞かないでください。日本語の部分は、本物の日本語として、はっきり発音してください。)",
     quiet: "(アプリからのメモです。学習者の言葉ではありません。学習者がしばらく黙っています。忙しい、または話したくないと言っていたら、何も言わないでください。そうでなければ、英語で短く、次に練習するフレーズを一つ選んでください。今の言葉で文を作る練習なら、英語の文だけを言って、日本語は言わないでください。新しい言葉なら、一度言ってみるように伝えてください。日本語の部分は本物の日本語で発音してください。)",
-    switched: "(アプリからのメモです。学習者がチューターとの練習に切り替えました。ここからは英語で教えてください。レッスン計画の最初の話題を英語で一言で伝えて、その話題の新しい言葉を一つ教えて、一度言ってみるように伝えてください。日本語の部分は本物の日本語で発音してください。)",
+    switched: "(アプリからのメモです。学習者がチューターとの練習に切り替えました。ここからは英語で教えてください。レッスン計画の一番上の新しい言葉を一つ教えて、一度言ってみるように伝えてください。日本語の部分は本物の日本語で発音してください。)",
   },
 };

@@ -53,11 +53,14 @@ describe("topics tutoring and conversation share", () => {
     const tutor = instructions({ mode: "tutor" });
     const taughtWords = new Map(SCENES.flatMap(sceneWords).flatMap(({ word }) => (word ? [[word.id, "2026-12-20"] as const] : [])));
     const conversation = instructions({ taughtWords });
+    // Lessons take questions from anywhere, ones they have the words for first.
+    const asked = tutor.split("Questions to ask, in Japanese only:\n")[1]!.split("\n\n")[0]!.split("\n").map((line) => line.slice(2));
+    expect(asked).toHaveLength(12);
+    for (const question of asked) expect(all).toContain(question);
     for (const { japanese, english } of SCENES.slice(0, 2).flatMap(({ questions }) => questions)) {
-      expect(tutor).toContain(`- ${japanese}\n`);
       expect(conversation).toContain(`- ${japanese} "${english}"`);
     }
-    expect(tutor).toMatch(/ask two or three of the topic's questions, one at a time, in Japanese only/);
+    expect(tutor).toMatch(/ask two or three questions, one at a time, in Japanese only/);
     expect(conversation).toMatch(/take a question from "Ideas for when talk runs dry"/);
   });
 
@@ -90,7 +93,9 @@ describe("topics tutoring and conversation share", () => {
     expect(openScenes(understood)[0]).toBe(SCENES[1]);
     const text = instructions({ understood, covered: new Map(SCENES.slice(1, 14).map(({ questions }) => [questions[0]!.japanese, "2026-12-20"])), today: "2026-12-23" });
     expect(text).toContain(`- ${SCENES[0]!.questions[0]!.japanese} "${SCENES[0]!.questions[0]!.english}" (understood before)`);
-    expect(instructions({ mode: "tutor", understood })).toMatch(/The lesson plan:\nTopic 1: Games\nNew words:\n- ゲーム: game/);
-    expect(instructions({ mode: "tutor", understood: all })).toMatch(/They've finished every topic/);
+    for (const question of understood) expect(instructions({ mode: "tutor", understood })).not.toContain(`* ${question}`);
+    const finished = instructions({ mode: "tutor", understood: all });
+    expect(finished).not.toContain("Questions to ask, in Japanese only:");
+    expect(finished).toMatch(/The lesson plan:\nWords and phrases to sound fluent:\n- /);
   });
 });
